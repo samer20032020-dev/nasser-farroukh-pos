@@ -167,11 +167,6 @@ export const PinLoginScreen: React.FC = () => {
           <span className="font-mono-num">v{appVersion}</span>
         </div>
       </div>
-
-      {/* Subtle footer hint */}
-      <div className="relative z-10 mt-5 text-[11px] text-slate-400 dark:text-slate-500 font-mono-num">
-        المدير 1234 • الكاشير 0000
-      </div>
     </div>
   );
 };
