@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseManager } from '../src/main/database/db';
+import * as inventoryService from '../src/main/services/inventoryService';
+import * as posService from '../src/main/services/posService';
+import * as financeService from '../src/main/services/financeService';
+import { BackupService } from '../src/main/services/backupService';
+import { exportAccountingWorkbook } from '../src/main/services/excelService';
+import {
+  compareVersions,
+  extractAndVerifyTpkg,
+  isStagingReadyForVersion,
+  promoteStagingToLive,
+  TPKG_MAGIC,
+} from '../src/main/services/bundleUpdater';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
+import {
+  formatExcelDateTime,
+  formatFullDateTime,
+  formatTableDateTime,
+  getLocalDayBoundsUtc,
+  parseUtcDate,
+  toLocalDateString,
+} from '../src/shared/dateUtils';
+
+async function runTests(): Promise<void> {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-pos-test-'));
+  const dbPath = path.join(tempDir, 'nasserfarroukh_pos_test.db');
+  const backupDir = path.join(tempDir, 'backups');
+  const wasmPath = path.resolve(process.cwd(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm');
+
+  const db = new DatabaseManager(dbPath, wasmPath);
+  await db.init();
+
+  try {
+    // 1. Date Utils Tests
+    const utcSql = '2026-11-28 00:30:00';
+    const parsedSql = parseUtcDate(utcSql);
+    assert.ok(parsedSql instanceof Date, 'SQLite UTC timestamp should parse to Date');
+    assert.ok(formatTableDateTime(utcSql).includes(':'), 'Table date format should include time');
+    assert.ok(formatFullDateTime(utcSql).includes('-'), 'Full date format should include date');
+    assert.match(formatExcelDateTime(utcSql), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    const localDay = toLocalDateString(new Date(2026, 10, 28, 12, 0, 0));
+    assert.equal(localDay, '2026-11-28');
+    const bounds = getLocalDayBoundsUtc(localDay);
+    assert.ok(bounds.startIso < bounds.endIso, 'Local day bounds should span 24h in UTC ISO');
+    console.log('✓ Date utilities tests passed');
+
+    // 2. Inventory (Auto Spare Parts) + Low Stock Beacon Tests
+    const brakePads = inventoryService.savePart(
+      db,
+      {
+        name: 'طقم فحمات بريك أمامي كامري',
+        oem_number: '04465-33471',
+        brand: 'Toyota Genuine',
+        category: 'فرامل وهوبات',
+        car_make: 'تويوتا',
+        car_model: 'كامري',
+        year_range: '2018-2024',
+        condition: 'genuine',
+        shelf_location: 'A-12',
+        cost_price: 25,
+        retail_price: 40,
+        wholesale_price: 34,
+        quantity: 4,
+        min_stock: 2,
+      },
+      'أبو ناصر (المدير)'
+    );
+
+    const serviceItem = inventoryService.savePart(
+      db,
+      {
+        name: 'أجرة تركيب وفحص',
+        category: 'خدمات وتركيب',
+        cost_price: 0,
+        retail_price: 10,
+        quantity: 0,
+        is_unlimited: true,
+      },
+      'أبو ناصر (المدير)'
+    );
+
+    assert.equal(inventoryService.getLowStockParts(db).length, 0);
+    console.log('✓ Auto parts inventory creation passed');
+
+    // 3. Customers + Sequential Invoice Numbering + Anti-COUNT(*) collision check
+    const workshop = financeService.saveCustomer(
+      db,
+      { name: 'كراج أبو أحمد', phone: '0795555555', customer_type: 'workshop' },
+      'أبو ناصر (المدير)'
+    );
+
+    const inv1 = posService.createInvoice(db, {
+      customerId: workshop.id,
+      userId: 1,
+      userName: 'أبو ناصر (المدير)',
+      priceTier: 'wholesale',
+      items: [
+        { partId: brakePads.id, partName: brakePads.name, quantity: 2, unitPrice: 34 },
+        { partId: serviceItem.id, partName: serviceItem.name, quantity: 1, unitPrice: 12, isUnlimited: true },
+      ],
+      paymentMethod: 'split',
+      cashPaid: 50,
+      cardPaid: 0,
+      cliqPaid: 0,
+      creditAmount: 30,
+    });
+
+    const year = new Date().getFullYear();
+    assert.equal(inv1.invoice_number, `INV-${year}-00001`);
+    assert.equal(inv1.is_posted, 0, 'POS invoices must start unposted (is_posted = 0)');
+    assert.equal(inv1.total_amount, 80);
+    assert.equal(inv1.total_cost, 50);
+    assert.equal(inv1.net_profit, 30);
+
+    // Check low stock beacon triggered (4 - 2 = 2 <= 2) and unlimited service excluded
+    const lowStock = inventoryService.getLowStockParts(db);
+    assert.equal(lowStock.length, 1);
+    assert.equal(lowStock[0].id, brakePads.id);
+
+    // Create invoice 2, delete invoice 1 manually to simulate deletion gap, verify invoice 3 gets 00003 (not 00002!)
+    const inv2 = posService.createInvoice(db, {
+      customerId: null,
+      userId: 1,
+      userName: 'أبو ناصر (المدير)',
+      items: [{ partId: brakePads.id, partName: brakePads.name, quantity: 1, unitPrice: 40 }],
+      paymentMethod: 'cash',
+    });
+    assert.equal(inv2.invoice_number, `INV-${year}-00002`);
+
+    db.run('DELETE FROM invoices WHERE id = ?', [inv1.id], true);
+    const inv3 = posService.createInvoice(db, {
+      customerId: null,
+      userId: 1,
+      userName: 'أبو ناصر (المدير)',
+      items: [{ partId: brakePads.id, partName: brakePads.name, quantity: 1, unitPrice: 40 }],
+      paymentMethod: 'cash',
+    });
+    assert.equal(inv3.invoice_number, `INV-${year}-00003`, 'Must use MAX suffix + 1, not COUNT(*)');
+
+    // Return invoice 3 and confirm stock is restored
+    const returnedInv3 = posService.returnInvoice(db, inv3.id, 'أبو ناصر (المدير)', 'خطأ عميل');
+    assert.equal(returnedInv3.status, 'returned');
+    const updatedPart = inventoryService.findPartByBarcodeOrOem(db, brakePads.barcode)!;
+    assert.equal(updatedPart.quantity, 1, 'Returning invoice 3 must restore its 1 unit back to stock');
+    console.log('✓ Sequential numbering, split payment, low-stock beacon & returns passed');
+
+    // 4. Cash Settlement & Opening Balance Rollover Tests
+    posService.updateOpeningBalance(db, 100, 'manual_edit', 'رصيد الصباح', 'أبو ناصر (المدير)');
+    const summaryBefore = posService.getSettlementSummary(db);
+    assert.equal(summaryBefore.openingBalance, 100);
+    assert.equal(summaryBefore.unpostedCashSales, 40); // inv2 cash=40 (inv3 is returned)
+    assert.equal(summaryBefore.expectedDrawerCash, 140);
+
+    const historyRow = posService.postCashSettlement(db, {
+      openingBalance: summaryBefore.openingBalance,
+      cashReceipts: summaryBefore.autoCashReceipts,
+      actualCountedCash: 140,
+      userName: 'أبو ناصر (المدير)',
+    });
+    assert.equal(historyRow.previous_balance, 100);
+    assert.equal(historyRow.cash_receipts_added, 40);
+    assert.equal(historyRow.new_balance, 140);
+    assert.equal(historyRow.variance, 0);
+
+    const summaryAfter = posService.getSettlementSummary(db);
+    assert.equal(summaryAfter.openingBalance, 140);
+    assert.equal(summaryAfter.autoCashReceipts, 0);
+    assert.equal(summaryAfter.unpostedInvoicesCount, 0);
+    assert.ok(posService.getOpeningBalanceHistory(db).length >= 2);
+    console.log('✓ Cash settlement & opening balance history tests passed');
+
+    // 5. Compressed Backup (.sqlite.gz) + Pruning + Quick Check + Restore Tests
+    const backupService = new BackupService(db, backupDir, wasmPath);
+    const gzBackup = await backupService.createCompressedAutoBackup();
+    assert.ok(fs.existsSync(gzBackup.fullPath));
+    assert.ok(gzBackup.filename.endsWith('.sqlite.gz'));
+
+    // Test corruption rejection
+    const corruptPath = path.join(tempDir, 'corrupt.sqlite');
+    fs.writeFileSync(corruptPath, Buffer.from('not a valid sqlite file'));
+    await assert.rejects(() => backupService.restoreBackup(corruptPath));
+
+    // Mutate DB then restore from valid .sqlite.gz
+    posService.updateOpeningBalance(db, 999, 'manual_edit', 'اختبار قبل الاسترجاع', 'أبو ناصر (المدير)');
+    await backupService.restoreBackup(gzBackup.fullPath);
+    assert.equal(db.getAllSettings().openingBalance, 140, 'Restore must roll back DB state cleanly');
+    console.log('✓ Compressed backup, quick_check validation & restore tests passed');
+
+    // 6. Excel Export (7 sheets) Test
+    const xlsxPath = path.join(tempDir, 'accounting-report.xlsx');
+    await exportAccountingWorkbook(db, xlsxPath, bounds.startIso, bounds.endIso);
+    assert.ok(fs.existsSync(xlsxPath));
+    assert.ok(fs.statSync(xlsxPath).size > 2000);
+    console.log('✓ Excel 7-sheet accounting export test passed');
+
+    // 7. Live Bundle Auto-Updater (compareVersions -> packAppBundle -> extractAndVerifyTpkg -> promoteStagingToLive)
+    assert.equal(compareVersions('1.0.2', '1.0.1'), 1);
+    assert.equal(compareVersions('v1.2.0', '1.2.0'), 0);
+    assert.equal(compareVersions('1.0.9', '1.1.0'), -1);
+
+    const fakeRepoDir = path.join(tempDir, 'fake-repo');
+    const fakeDist = path.join(fakeRepoDir, 'dist');
+    const fakeMainDir = path.join(fakeRepoDir, 'dist-electron', 'main');
+    fs.mkdirSync(fakeDist, { recursive: true });
+    fs.mkdirSync(fakeMainDir, { recursive: true });
+    fs.writeFileSync(path.join(fakeRepoDir, 'package.json'), JSON.stringify({ version: '1.2.3' }));
+    fs.writeFileSync(path.join(fakeDist, 'index.html'), '<html><body>v1.2.3</body></html>');
+    fs.writeFileSync(path.join(fakeMainDir, 'main.js'), 'console.log("v1.2.3");');
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { packAppBundle } = require(path.resolve(process.cwd(), 'scripts', 'pack-update-bundle.js'));
+    const tpkgOut = path.join(tempDir, 'nasserfarroukh-update.tpkg');
+    const packed = packAppBundle(fakeRepoDir, tpkgOut);
+    assert.equal(packed.version, '1.2.3');
+    assert.equal(packed.fileCount, 2);
+    assert.ok(fs.existsSync(tpkgOut));
+
+    const userDataMock = path.join(tempDir, 'mock-user-data');
+    const stagingDir = path.join(userDataMock, 'live-update-staging');
+    const liveDir = path.join(userDataMock, 'live-update');
+
+    // Pre-existing live-update v1.0.0 should be cleanly replaced by promoteStagingToLive
+    fs.mkdirSync(path.join(liveDir, 'dist'), { recursive: true });
+    fs.writeFileSync(path.join(liveDir, 'manifest.json'), JSON.stringify({ version: '1.0.0' }));
+
+    const manifest = extractAndVerifyTpkg(tpkgOut, stagingDir, '1.2.3');
+    assert.equal(manifest.version, '1.2.3');
+    assert.equal(isStagingReadyForVersion(stagingDir, '1.2.3'), true);
+
+    promoteStagingToLive(userDataMock);
+    assert.ok(!fs.existsSync(stagingDir), 'Staging dir should be moved to live-update');
+    assert.ok(fs.existsSync(path.join(liveDir, 'dist', 'index.html')));
+    assert.ok(fs.existsSync(path.join(liveDir, 'dist-electron', 'main', 'main.js')));
+    const liveManifest = JSON.parse(fs.readFileSync(path.join(liveDir, 'manifest.json'), 'utf8'));
+    assert.equal(liveManifest.version, '1.2.3');
+
+    // Security test: reject SHA-256 mismatch
+    const tamperedBytes = Buffer.from('tampered-payload');
+    const badMeta = Buffer.from(
+      JSON.stringify({
+        format: TPKG_MAGIC,
+        version: '1.2.3',
+        builtAt: new Date().toISOString(),
+        files: [{ path: 'dist/index.html', size: tamperedBytes.length, sha256: '0'.repeat(64) }],
+      })
+    );
+    const badLen = Buffer.alloc(4);
+    badLen.writeUInt32BE(badMeta.length, 0);
+    const badPkg = zlib.gzipSync(Buffer.concat([Buffer.from(TPKG_MAGIC), badLen, badMeta, tamperedBytes]));
+    const badPkgPath = path.join(tempDir, 'bad-sha.tpkg');
+    fs.writeFileSync(badPkgPath, badPkg);
+    assert.throws(() => extractAndVerifyTpkg(badPkgPath, stagingDir, '1.2.3'), /SHA-256/);
+
+    // Security test: reject path traversal ("../evil.js")
+    const evilBytes = Buffer.from('evil');
+    const evilMeta = Buffer.from(
+      JSON.stringify({
+        format: TPKG_MAGIC,
+        version: '1.2.3',
+        builtAt: new Date().toISOString(),
+        files: [
+          {
+            path: '../evil.js',
+            size: evilBytes.length,
+            sha256: crypto.createHash('sha256').update(evilBytes).digest('hex'),
+          },
+        ],
+      })
+    );
+    const evilLen = Buffer.alloc(4);
+    evilLen.writeUInt32BE(evilMeta.length, 0);
+    const evilPkg = zlib.gzipSync(Buffer.concat([Buffer.from(TPKG_MAGIC), evilLen, evilMeta, evilBytes]));
+    const evilPkgPath = path.join(tempDir, 'evil-path.tpkg');
+    fs.writeFileSync(evilPkgPath, evilPkg);
+    assert.throws(() => extractAndVerifyTpkg(evilPkgPath, stagingDir, '1.2.3'), /غير آمن/);
+
+    console.log('✓ Live bundle updater (TPKG1 pack, verify, security & promote) tests passed');
+  } finally {
+    db.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+runTests().catch((err) => {
+  console.error('TEST FAILED:', err);
+  process.exit(1);
+});

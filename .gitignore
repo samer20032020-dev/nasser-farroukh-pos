@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-electron/
+dist-tests/
+release/
+release-out/
+*.db
+*.sqlite
+*.sqlite.gz
+*.log
+.DS_Store
+Thumbs.db

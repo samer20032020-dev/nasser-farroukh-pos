@@ -1,0 +1,99 @@
+{
+  "name": "nasser-farroukh-pos",
+  "version": "1.0.0",
+  "description": "نظام ناصر فروخ لإدارة مبيعات ومخزون قطع غيار السيارات",
+  "author": "Nasser Farroukh Auto Parts",
+  "main": "dist-electron/main/bootstrap.js",
+  "scripts": {
+    "dev": "vite",
+    "build:main": "node scripts/build-main.js",
+    "build": "tsc --noEmit && vite build && node scripts/build-main.js",
+    "pack:update": "node scripts/pack-update-bundle.js",
+    "release:publish": "node scripts/publish-release.js",
+    "publish:release": "node scripts/publish-release.js",
+    "dist:win": "npm run build && node scripts/build-win.js",
+    "test": "node scripts/run-tests.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/samer20032020-dev/nasser-farroukh-pos"
+  },
+  "build": {
+    "appId": "com.nasserfarroukh.pos",
+    "productName": "Nasser Farroukh Auto Parts POS",
+    "executableName": "NasserFarroukhPOS",
+    "directories": {
+      "output": "release-out"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/sql.js/dist/sql-wasm.wasm",
+        "to": "sql-wasm.wasm"
+      }
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "NasserFarroukhPOS-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ناصر فروخ لقطع الغيار"
+    },
+    "portable": {
+      "artifactName": "NasserFarroukhPOS-Portable.exe"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "samer20032020-dev",
+      "repo": "nasser-farroukh-pos"
+    }
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "jsbarcode": "^3.11.6",
+    "jszip": "^3.10.1",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "recharts": "^2.15.0",
+    "sql.js": "^1.12.0",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.17",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.2",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  }
+}
