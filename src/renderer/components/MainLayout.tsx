@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
-  Car,
   Clock,
   CloudDownload,
   FileSpreadsheet,
@@ -18,6 +17,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import { AutoLogoIcon } from './AutoLogoIcon';
 import { NavTab, useAppStore } from '../store/useAppStore';
 import { useUpdateStore } from '../store/useUpdateStore';
 import { useToastStore } from '../store/useToastStore';
@@ -84,8 +84,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
       {/* Top Header */}
       <header className="h-14 shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 shrink-0 shadow-sm">
-            <Car className="w-5 h-5" />
+          <div className="w-10 h-9 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 shrink-0 shadow-sm">
+            <AutoLogoIcon className="w-7 h-5" />
           </div>
           <div className="min-w-0">
             <div className="font-extrabold text-sm text-slate-900 dark:text-white truncate">

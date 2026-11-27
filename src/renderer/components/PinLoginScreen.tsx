@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Car, Delete, Eye, EyeOff, Grid3X3, LogIn } from 'lucide-react';
+import { Delete, Eye, EyeOff, Grid3X3, LogIn } from 'lucide-react';
+import { AutoLogoIcon } from './AutoLogoIcon';
 import { getPosApi } from '../../shared/ipcClient';
 import { User } from '../../shared/types';
 import { useAppStore } from '../store/useAppStore';
@@ -58,8 +59,8 @@ export const PinLoginScreen: React.FC = () => {
       <div className="relative z-10 w-full max-w-[380px] rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] p-8">
         {/* Clean Brand Header */}
         <div className="flex flex-col items-center text-center mb-7">
-          <div className="w-14 h-14 rounded-2xl bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 flex items-center justify-center shadow-md mb-4">
-            <Car className="w-7 h-7" />
+          <div className="w-16 h-14 rounded-2xl bg-slate-900 dark:bg-amber-500 text-amber-400 dark:text-slate-950 flex items-center justify-center shadow-md mb-4">
+            <AutoLogoIcon className="w-11 h-7" />
           </div>
           <h1 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             {settings.storeName}
