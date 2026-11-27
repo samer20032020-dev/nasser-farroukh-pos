@@ -110,10 +110,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             <button
               type="button"
               onClick={() => void applyAndRestart()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-md shadow-emerald-600/20 transition"
+              title={`تطبيق التحديث الجديد v${updateInfo.latestVersion}`}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>تحديث v{updateInfo.latestVersion} جاهز — تطبيق</span>
+              <span>تحديث</span>
             </button>
           )}
 

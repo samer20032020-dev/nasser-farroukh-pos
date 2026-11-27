@@ -360,44 +360,45 @@ export const SettingsScreen: React.FC = () => {
           </div>
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-3 text-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold text-sm flex items-center gap-2">
-                <CloudDownload className="w-4 h-4 text-blue-500" />
-                التحديث السحابي السريع (v<span className="font-mono-num">{appVersion}</span>)
-              </h2>
-              <button
-                type="button"
-                disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
-                onClick={() => void handleCheckUpdates()}
-                className="px-3 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 font-bold flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${
-                    updateStatus === 'checking' || updateStatus === 'downloading' ? 'animate-spin' : ''
-                  }`}
-                />
-                فحص التحديثات
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                value={form.githubOwner}
-                onChange={(e) => setForm({ ...form, githubOwner: e.target.value })}
-                placeholder="GitHub Owner"
-                className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
-              />
-              <input
-                type="text"
-                value={form.githubRepo}
-                onChange={(e) => setForm({ ...form, githubRepo: e.target.value })}
-                placeholder="GitHub Repo"
-                className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
-              />
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                  <CloudDownload className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-sm text-slate-900 dark:text-white">التحديث السحابي للنظام</h2>
+                  <span className="text-[11px] text-slate-400 font-mono-num">الإصدار الحالي v{appVersion}</span>
+                </div>
+              </div>
+
+              {updateStatus === 'ready' ? (
+                <button
+                  type="button"
+                  onClick={() => void applyAndRestart()}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold flex items-center gap-1.5 shadow-sm transition"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>تحديث</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={updateStatus === 'checking' || updateStatus === 'downloading'}
+                  onClick={() => void handleCheckUpdates()}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold flex items-center gap-1.5 disabled:opacity-50 transition"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      updateStatus === 'checking' || updateStatus === 'downloading' ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>فحص التحديثات</span>
+                </button>
+              )}
             </div>
 
             {updateStatus === 'up_to_date' && (
-              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 font-semibold">
+              <div className="p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 font-semibold">
                 البرنامج محدّث على آخر إصدار (v{appVersion}).
               </div>
             )}
