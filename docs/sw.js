@@ -1,5 +1,14 @@
-const CACHE_NAME = 'nf-manager-portal-v1';
-const ASSETS = ['./', './index.html', './app.js', './manifest.webmanifest', './icon.svg'];
+const CACHE_NAME = 'nf-manager-portal-v2';
+const ASSETS = [
+  './',
+  './index.html',
+  './app.js',
+  './manifest.webmanifest',
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
+  './favicon.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

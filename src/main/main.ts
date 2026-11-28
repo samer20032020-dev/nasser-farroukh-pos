@@ -39,8 +39,20 @@ function getWasmPath(): string | undefined {
   return candidates.find((p) => fs.existsSync(p));
 }
 
+function resolveAppIconPath(): string | undefined {
+  const liveDir = process.env.APP_LIVE_DIR;
+  const candidates = [
+    liveDir ? path.join(liveDir, 'dist', 'logo.png') : '',
+    path.join(__dirname, '..', '..', 'dist', 'logo.png'),
+    path.join(process.cwd(), 'build', 'icon.png'),
+    path.join(process.cwd(), 'public', 'logo.png'),
+  ];
+  return candidates.find((p) => Boolean(p) && fs.existsSync(p));
+}
+
 async function createMainWindow(): Promise<void> {
   const preloadPath = path.join(__dirname, 'preload.js');
+  const iconPath = resolveAppIconPath();
   mainWindow = new BrowserWindow({
     width: 1380,
     height: 860,
@@ -48,6 +60,7 @@ async function createMainWindow(): Promise<void> {
     minHeight: 700,
     show: false,
     title: APP_CONFIG.defaultStoreName,
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,

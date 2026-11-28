@@ -1,6 +1,6 @@
 {
   "name": "nasser-farroukh-pos",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "نظام ناصر فروخ لإدارة مبيعات ومخزون قطع غيار السيارات",
   "author": "Nasser Farroukh Auto Parts",
   "main": "dist-electron/main/bootstrap.js",
@@ -23,6 +23,8 @@
     "appId": "com.nasserfarroukh.pos",
     "productName": "Nasser Farroukh Auto Parts POS",
     "executableName": "NasserFarroukhPOS",
+    "icon": "build/icon.ico",
+    "afterPack": "scripts/afterPack.js",
     "directories": {
       "output": "release-out"
     },
@@ -38,6 +40,7 @@
       }
     ],
     "win": {
+      "icon": "build/icon.ico",
       "signAndEditExecutable": false,
       "target": [
         {
@@ -60,7 +63,9 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "ناصر فروخ لقطع الغيار"
+      "shortcutName": "ناصر فروخ لقطع الغيار",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     },
     "portable": {
       "artifactName": "NasserFarroukhPOS-Portable.exe"
@@ -94,6 +99,7 @@
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.2",
     "postcss": "^8.4.49",
+    "rcedit": "^4.0.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2",
     "vite": "^6.0.3"
