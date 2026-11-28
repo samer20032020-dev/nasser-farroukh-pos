@@ -15,12 +15,13 @@ async function buildMain() {
     format: 'cjs',
     sourcemap: false,
     minify: true,
-    external: ['electron', 'sql.js', 'exceljs', 'jszip'],
+    external: ['electron', 'sql.js'],
   };
 
   await Promise.all([
     esbuild.build({
       ...common,
+      external: ['electron', 'sql.js', './main.js'],
       entryPoints: [path.resolve(__dirname, '..', 'src', 'main', 'bootstrap.ts')],
       outfile: path.join(outDir, 'bootstrap.js'),
     }),
