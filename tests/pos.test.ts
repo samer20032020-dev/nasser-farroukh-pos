@@ -36,6 +36,19 @@ async function runTests(): Promise<void> {
   await db.init();
 
   try {
+    // 0. First-Time Setup Onboarding Tests (must start empty without hardcoded users)
+    assert.equal(financeService.needsInitialSetup(db), true, 'Fresh DB must require initial admin setup');
+    const initialAdmin = financeService.setupInitialAdmin(db, {
+      storeName: 'ناصر فروخ لقطع غيار السيارات',
+      adminName: 'أبو ناصر (المدير)',
+      password: 'pass1234',
+    });
+    assert.equal(initialAdmin.id, 1);
+    assert.equal(initialAdmin.role, 'admin');
+    assert.equal(financeService.needsInitialSetup(db), false);
+    assert.ok(financeService.loginWithPin(db, 'pass1234') !== null);
+    console.log('✓ First-time admin onboarding tests passed');
+
     // 1. Date Utils Tests
     const utcSql = '2026-11-28 00:30:00';
     const parsedSql = parseUtcDate(utcSql);

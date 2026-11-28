@@ -41,10 +41,12 @@ interface AppState {
   activeShift: Shift | null;
   appVersion: string;
   isBootstrapped: boolean;
+  needsSetup: boolean;
   hasUnsavedWork: boolean;
 
   setCurrentUser: (user: User | null) => void;
   setActiveTab: (tab: NavTab) => void;
+  setNeedsSetup: (needs: boolean) => void;
   setHasUnsavedWork: (unsaved: boolean) => void;
   bootstrap: () => Promise<void>;
   refreshSettings: () => Promise<void>;
@@ -76,8 +78,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeShift: null,
   appVersion: '1.0.0',
   isBootstrapped: false,
+  needsSetup: false,
   hasUnsavedWork: false,
 
+  setNeedsSetup: (needs) => set({ needsSetup: needs }),
   setHasUnsavedWork: (unsaved) => set({ hasUnsavedWork: unsaved }),
 
   setCurrentUser: (user) => {
@@ -95,11 +99,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   bootstrap: async () => {
     const api = getPosApi();
-    const [settings, lowStockParts, activeShift, version] = await Promise.all([
+    const [settings, lowStockParts, activeShift, version, needsSetup] = await Promise.all([
       api.invoke<StoreSettings>('settings:get'),
       api.invoke<Part[]>('parts:low-stock'),
       api.invoke<Shift | null>('shifts:active'),
       api.getVersion(),
+      api.invoke<boolean>('auth:needs-setup'),
     ]);
     applyThemeClass(settings.theme);
     set({
@@ -107,6 +112,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       lowStockParts,
       activeShift,
       appVersion: version,
+      needsSetup,
       isBootstrapped: true,
     });
   },

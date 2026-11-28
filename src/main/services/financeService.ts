@@ -1,4 +1,4 @@
-import { DatabaseManager, DEFAULT_CASHIER_PERMISSIONS } from '../database/db';
+import { ADMIN_PERMISSIONS, DatabaseManager, DEFAULT_CASHIER_PERMISSIONS } from '../database/db';
 import { APP_CONFIG } from '../../shared/constants';
 import { addMonthsToLocalDate, nowUtcIso, toLocalDateString } from '../../shared/dateUtils';
 import { roundCurrency } from '../../shared/formatters';
@@ -41,6 +41,43 @@ function parseUserRow(row: Record<string, unknown>): User {
   };
 }
 
+export function needsInitialSetup(db: DatabaseManager): boolean {
+  const row = db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users');
+  return (row?.cnt ?? 0) === 0;
+}
+
+export function setupInitialAdmin(
+  db: DatabaseManager,
+  input: { storeName?: string; adminName: string; password: string }
+): User {
+  if (!needsInitialSetup(db)) {
+    throw new Error('تم إعداد حساب المدير مسبقاً');
+  }
+  const adminName = (input.adminName || '').trim();
+  const password = (input.password || '').trim();
+  if (!adminName) {
+    throw new Error('الرجاء إدخال اسمك أو اسم المدير');
+  }
+  if (password.length < 4 || password.length > 32) {
+    throw new Error('كلمة السر يجب أن تكون 4 خانات على الأقل');
+  }
+
+  return db.transaction(() => {
+    const cleanStore = (input.storeName || '').trim();
+    if (cleanStore) {
+      db.setSetting('storeName', cleanStore, false);
+    }
+
+    const res = db.run(
+      `INSERT INTO users (name, pin, role, permissions, is_active, created_at)
+       VALUES (?, ?, 'admin', ?, 1, ?)`,
+      [adminName, password, JSON.stringify(ADMIN_PERMISSIONS), nowUtcIso()]
+    );
+    db.logAudit(adminName, 'setup_initial_admin', 'user', res.lastInsertRowid, `إعداد أولي للمتجر وحساب المدير: ${adminName}`);
+    return parseUserRow(db.queryOne('SELECT * FROM users WHERE id = ?', [res.lastInsertRowid])!);
+  });
+}
+
 export function loginWithPin(db: DatabaseManager, pin: string): User | null {
   const row = db.queryOne<Record<string, unknown>>(
     'SELECT * FROM users WHERE pin = ? AND is_active = 1 LIMIT 1',
@@ -67,7 +104,10 @@ export function saveUser(
   actorName: string
 ): User {
   if (!input.name.trim()) throw new Error('اسم المستخدم مطلوب');
-  if (!/^\d{4,8}$/.test(input.pin.trim())) throw new Error('رمز الدخول PIN يجب أن يكون من 4 إلى 8 أرقام');
+  const cleanPass = input.pin.trim();
+  if (cleanPass.length < 4 || cleanPass.length > 32) {
+    throw new Error('كلمة السر / رمز الدخول يجب أن يكون بين 4 و 32 خانة');
+  }
 
   return db.transaction(() => {
     if (input.id) {

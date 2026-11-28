@@ -478,9 +478,9 @@ export const SettingsScreen: React.FC = () => {
             <input
               type="text"
               required
-              placeholder="PIN"
+              placeholder="كلمة السر / PIN"
               value={newUserPin}
-              onChange={(e) => setNewUserPin(e.target.value.replace(/\D/g, ''))}
+              onChange={(e) => setNewUserPin(e.target.value)}
               className="col-span-3 px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
             />
             <select

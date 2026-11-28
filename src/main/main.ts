@@ -143,6 +143,12 @@ function registerIpcHandlers(): void {
   });
 
   // Auth & Users & Shifts
+  ipcMain.handle('auth:needs-setup', () => financeService.needsInitialSetup(db));
+  ipcMain.handle(
+    'auth:setup-admin',
+    (_e, input: { storeName?: string; adminName: string; password: string }) =>
+      financeService.setupInitialAdmin(db, input)
+  );
   ipcMain.handle('auth:login-pin', (_e, pin: string) => financeService.loginWithPin(db, pin));
   ipcMain.handle('users:list', () => financeService.listUsers(db));
   ipcMain.handle('users:save', (_e, input, actorName: string) =>

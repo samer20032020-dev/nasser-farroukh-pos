@@ -331,21 +331,6 @@ export class DatabaseManager {
   }
 
   private seedDefaults(): void {
-    const now = nowUtcIso();
-    const userCount = this.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users')?.cnt ?? 0;
-    if (userCount === 0) {
-      this.run(
-        `INSERT INTO users (name, pin, role, permissions, is_active, created_at)
-         VALUES (?, ?, ?, ?, 1, ?)`,
-        ['أبو ناصر (المدير)', '1234', 'admin', JSON.stringify(ADMIN_PERMISSIONS), now]
-      );
-      this.run(
-        `INSERT INTO users (name, pin, role, permissions, is_active, created_at)
-         VALUES (?, ?, ?, ?, 1, ?)`,
-        ['كاشير المبيعات', '0000', 'cashier', JSON.stringify(DEFAULT_CASHIER_PERMISSIONS), now]
-      );
-    }
-
     const entries = Object.entries(DEFAULT_SETTINGS);
     for (const [k, v] of entries) {
       const existing = this.getSetting(k);
