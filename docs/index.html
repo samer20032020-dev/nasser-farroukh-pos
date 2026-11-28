@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0F172A" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="إدارة ناصر فروخ" />
+    <title>متابعة محل ناصر فروخ — بوابة المدير</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon.svg" />
+    <style>
+      :root {
+        --bg: #f1f5f9;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #64748b;
+        --border: #e2e8f0;
+        --navy: #0f172a;
+        --amber: #f59e0b;
+        --amber-dark: #d97706;
+        --green: #059669;
+        --rose: #e11d48;
+        --blue: #2563eb;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #020617;
+          --card: #0f172a;
+          --text: #f8fafc;
+          --muted: #94a3b8;
+          --border: #1e293b;
+        }
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        margin: 0;
+        font-family: 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100dvh;
+        padding-bottom: calc(76px + env(safe-area-inset-bottom));
+      }
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        direction: ltr;
+        unicode-bidi: embed;
+      }
+      header.topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: var(--navy);
+        color: #fff;
+        padding: calc(10px + env(safe-area-inset-top)) 14px 12px;
+        border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+        box-shadow: 0 4px 14px rgba(2, 6, 23, 0.25);
+      }
+      .topbar-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        max-width: 820px;
+        margin: 0 auto;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .brand-logo {
+        width: 38px;
+        height: 38px;
+        border-radius: 12px;
+        background: #f59e0b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .brand-title {
+        font-weight: 800;
+        font-size: 14px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .sync-meta {
+        font-size: 11px;
+        color: #cbd5e1;
+        margin-top: 2px;
+      }
+      .btn-refresh {
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 12px;
+        padding: 8px 12px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .btn-refresh:disabled {
+        opacity: 0.6;
+      }
+      main.container {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 14px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 14px;
+        margin-bottom: 12px;
+      }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .kpi {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 12px;
+      }
+      .kpi-label {
+        font-size: 11px;
+        color: var(--muted);
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      .kpi-val {
+        font-size: 18px;
+        font-weight: 800;
+      }
+      .c-green { color: var(--green); }
+      .c-amber { color: var(--amber-dark); }
+      .c-rose { color: var(--rose); }
+      .c-blue { color: var(--blue); }
+      .section-title {
+        font-size: 13px;
+        font-weight: 800;
+        margin: 0 0 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .search-box {
+        width: 100%;
+        padding: 11px 14px;
+        border-radius: 14px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        font-size: 13px;
+        outline: none;
+        margin-bottom: 10px;
+      }
+      .chips {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 6px;
+        margin-bottom: 8px;
+      }
+      .chip {
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .chip.active {
+        background: var(--amber);
+        color: #0f172a;
+        border-color: var(--amber);
+      }
+      .list-item {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 12px;
+        margin-bottom: 9px;
+      }
+      .row-between {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+      .badge-ok { background: rgba(5, 150, 105, 0.14); color: var(--green); }
+      .badge-warn { background: rgba(245, 158, 11, 0.18); color: var(--amber-dark); }
+      .badge-bad { background: rgba(225, 29, 72, 0.14); color: var(--rose); }
+      .badge-info { background: rgba(37, 99, 235, 0.14); color: var(--blue); }
+      .muted { color: var(--muted); font-size: 11.5px; }
+      nav.bottom-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 40;
+        background: var(--card);
+        border-top: 1px solid var(--border);
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      }
+      .nav-btn {
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 5px 2px;
+        cursor: pointer;
+      }
+      .nav-btn.active {
+        color: var(--amber-dark);
+      }
+      .nav-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(2, 6, 23, 0.65);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 12px;
+      }
+      .modal-sheet {
+        width: 100%;
+        max-width: 560px;
+        max-height: 84dvh;
+        overflow-y: auto;
+        background: var(--card);
+        border-radius: 22px;
+        padding: 16px;
+        border: 1px solid var(--border);
+      }
+      .setup-card {
+        max-width: 460px;
+        margin: 40px auto;
+        text-align: center;
+      }
+      .btn-primary {
+        width: 100%;
+        padding: 12px;
+        border-radius: 14px;
+        border: none;
+        background: var(--amber);
+        color: #0f172a;
+        font-weight: 800;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .hidden { display: none !important; }
+      .install-banner {
+        background: rgba(245, 158, 11, 0.14);
+        border: 1px solid rgba(245, 158, 11, 0.4);
+        border-radius: 14px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="brand-logo">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+              <path d="M5 12L7 7.5C7.6 6.2 8.7 5.5 10 5.5H14C15.3 5.5 16.4 6.2 17 7.5L19 12M5 12C4 12.4 3.5 13.3 3.5 14.5V16.5C3.5 17.3 4.2 18 5 18H6.5C7.3 18 8 17.3 8 16.5V15.5H16V16.5C16 17.3 16.7 18 17.5 18H19C19.8 18 20.5 17.3 20.5 16.5V14.5C20.5 13.3 20 12.4 19 12M5 12H19" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div style="min-width:0">
+            <div id="storeNameEl" class="brand-title">ناصر فروخ لقطع غيار السيارات</div>
+            <div id="syncMetaEl" class="sync-meta">بوابة المدير — جاري التحميل...</div>
+          </div>
+        </div>
+        <button id="refreshBtn" type="button" class="btn-refresh">تحديث</button>
+      </div>
+    </header>
+
+    <main id="appMain" class="container"></main>
+
+    <div id="modalRoot" class="modal-backdrop hidden"></div>
+
+    <nav id="bottomNav" class="bottom-nav hidden">
+      <button type="button" class="nav-btn active" data-tab="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span>اليوم</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="inventory">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        <span>المخزون</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="audit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>الموظفين</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="invoices">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>الفواتير</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="finance">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>الذمم</span>
+      </button>
+    </nav>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

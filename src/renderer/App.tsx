@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { getPosApi } from '../shared/ipcClient';
 import { useAppStore } from './store/useAppStore';
 import { ConfirmDialogModal } from './components/ConfirmDialogModal';
 import { ToastContainer } from './components/ToastContainer';
@@ -20,6 +21,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  // Immediately sync pending day changes when the store PC connects to the internet
+  useEffect(() => {
+    const onOnline = () => {
+      void getPosApi()
+        .invoke('sync:trigger-now', true)
+        .catch(() => {});
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
 
   const renderScreen = () => {
     switch (activeTab) {

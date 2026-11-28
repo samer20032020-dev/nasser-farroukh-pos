@@ -342,3 +342,154 @@ export interface UpdateProgressEvent {
   totalBytes?: number;
   message?: string;
 }
+
+export interface ManagerSyncStatus {
+  enabled: boolean;
+  hasToken: boolean;
+  gistId: string;
+  passphrase: string;
+  embedKeyInLink: boolean;
+  customPortalUrl: string;
+  portalUrl: string;
+  qrDataUrl?: string;
+  dirty: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  syncing: boolean;
+}
+
+export interface EncryptedSyncEnvelope {
+  v: 1;
+  alg: 'PBKDF2-SHA256/AES-256-GCM';
+  iter: number;
+  salt: string;
+  iv: string;
+  ct: string;
+  updatedAt: string;
+}
+
+export interface ManagerSyncInvoiceItem {
+  part_name: string;
+  oem_number: string;
+  quantity: number;
+  returned_quantity: number;
+  unit_price: number;
+  total_price: number;
+}
+
+export interface ManagerSyncSnapshot {
+  version: 1;
+  syncedAt: string;
+  store: {
+    name: string;
+    phone: string;
+    address: string;
+    currency: string;
+    decimals: number;
+    appVersion: string;
+  };
+  daySummary: {
+    dateLabel: string;
+    invoicesCount: number;
+    returnsCount: number;
+    salesTotal: number;
+    costTotal: number;
+    netProfit: number;
+    cashSales: number;
+    cardSales: number;
+    cliqSales: number;
+    creditSales: number;
+    expensesTotal: number;
+    drawerExpensesTotal: number;
+    debtReceiptsTotal: number;
+    openingBalance: number;
+    expectedDrawerCash: number;
+  };
+  monthSummary: {
+    invoicesCount: number;
+    salesTotal: number;
+    netProfit: number;
+    expensesTotal: number;
+    damagedLossTotal: number;
+    totalReceivables: number;
+    totalPayables: number;
+    inventoryCostValue: number;
+    inventoryRetailValue: number;
+  };
+  activeShift: {
+    user_name: string;
+    opening_cash: number;
+    opened_at: string;
+  } | null;
+  shifts: Array<{
+    id: number;
+    user_name: string;
+    opening_cash: number;
+    expected_cash: number;
+    actual_cash: number | null;
+    variance: number | null;
+    status: 'open' | 'closed';
+    notes: string;
+    opened_at: string;
+    closed_at: string | null;
+  }>;
+  parts: Array<{
+    id: number;
+    name: string;
+    barcode: string;
+    oem_number: string;
+    brand: string;
+    category: string;
+    car_make: string;
+    car_model: string;
+    year_range: string;
+    condition: PartCondition;
+    unit: string;
+    shelf_location: string;
+    cost_price: number;
+    retail_price: number;
+    wholesale_price: number;
+    quantity: number;
+    min_stock: number;
+    is_unlimited: number;
+  }>;
+  invoices: Array<{
+    id: number;
+    invoice_number: string;
+    customer_name: string;
+    user_name: string;
+    payment_method: PaymentMethod;
+    status: InvoiceStatus;
+    subtotal: number;
+    discount_amount: number;
+    total_amount: number;
+    net_profit: number;
+    paid_amount: number;
+    remaining_amount: number;
+    cash_paid: number;
+    card_paid: number;
+    cliq_paid: number;
+    credit_amount: number;
+    created_at: string;
+    items: ManagerSyncInvoiceItem[];
+  }>;
+  auditLogs: AuditLog[];
+  customers: Array<{
+    id: number;
+    name: string;
+    phone: string;
+    customer_type: CustomerType;
+    car_info: string;
+    balance: number;
+    credit_limit: number;
+  }>;
+  suppliers: Array<{
+    id: number;
+    name: string;
+    phone: string;
+    company: string;
+    balance: number;
+  }>;
+  expenses: Expense[];
+  damaged: DamagedItem[];
+}

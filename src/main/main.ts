@@ -11,12 +11,14 @@ import * as posService from './services/posService';
 import * as inventoryService from './services/inventoryService';
 import * as financeService from './services/financeService';
 import * as bundleUpdater from './services/bundleUpdater';
-import { StoreSettings, UpdateProgressEvent } from '../shared/types';
+import { ManagerSyncService } from './services/managerSyncService';
+import { ManagerSyncStatus, StoreSettings, UpdateProgressEvent } from '../shared/types';
 import { toLocalDateString } from '../shared/dateUtils';
 
 let mainWindow: BrowserWindow | null = null;
 let db: DatabaseManager;
 let backupService: BackupService;
+let managerSyncService: ManagerSyncService;
 let stagedInstallerPath: string | null = null;
 let stagedUpdateKind: 'tpkg' | 'exe' | null = null;
 
@@ -478,6 +480,12 @@ function registerIpcHandlers(): void {
 
     throw new Error('لا يوجد تحديث جاهز للتطبيق');
   });
+
+  // Manager Cloud Sync (Offline-first with auto-push when internet is online)
+  ipcMain.handle('sync:status', () => managerSyncService.getStatus());
+  ipcMain.handle('sync:setup', (_e, input) => managerSyncService.setupAndBind(input));
+  ipcMain.handle('sync:trigger-now', (_e, silent = false) => managerSyncService.syncNow({ silent }));
+  ipcMain.handle('sync:disable', (_e, actorName?: string) => managerSyncService.disableSync(actorName));
 }
 
 async function startApp(): Promise<void> {
@@ -491,6 +499,16 @@ async function startApp(): Promise<void> {
 
   backupService = new BackupService(db, backupDir, wasmPath);
   backupService.startAutoBackupScheduler();
+
+  managerSyncService = new ManagerSyncService(db, app.getVersion(), (status: ManagerSyncStatus) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('sync:status-changed', status);
+    }
+  });
+  db.onDataMutated = () => {
+    managerSyncService.notifyLocalMutation();
+  };
+  managerSyncService.startScheduler();
 
   registerIpcHandlers();
   await createMainWindow();
@@ -509,6 +527,7 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('window-all-closed', () => {
+    if (managerSyncService) managerSyncService.stopScheduler();
     if (backupService) backupService.stopScheduler();
     if (db) db.close();
     if (process.platform !== 'darwin') {

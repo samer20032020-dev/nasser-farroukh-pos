@@ -81,6 +81,8 @@ export class DatabaseManager {
   private db!: SqlJsDatabase;
   public readonly dbPath: string;
   private readonly wasmPath?: string;
+  private suppressDirty = false;
+  public onDataMutated?: () => void;
 
   constructor(dbPath: string, wasmPath?: string) {
     this.dbPath = dbPath;
@@ -188,8 +190,14 @@ export class DatabaseManager {
     this.db.run('BEGIN TRANSACTION;');
     try {
       const result = fn();
+      if (!this.suppressDirty) {
+        this.markSyncPendingInternal();
+      }
       this.db.run('COMMIT;');
       this.save();
+      if (!this.suppressDirty) {
+        this.onDataMutated?.();
+      }
       return result;
     } catch (error) {
       try {
@@ -247,40 +255,56 @@ export class DatabaseManager {
     this.save();
   }
 
+  private markSyncPendingInternal(): void {
+    this.db.run(
+      `INSERT INTO system_settings (key, value) VALUES ('managerSyncDirty', '1')
+       ON CONFLICT(key) DO UPDATE SET value = '1'`
+    );
+  }
+
   public logAudit(userName: string, action: string, entityType: string, entityId: string | number, details: string): void {
     this.run(
       `INSERT INTO audit_logs (user_name, action, entity_type, entity_id, details, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [userName, action, entityType, String(entityId ?? ''), details, nowUtcIso()]
     );
+    if (!this.suppressDirty) {
+      this.markSyncPendingInternal();
+    }
   }
 
   public factoryReset(): void {
-    this.transaction(() => {
-      const tables = [
-        'invoice_items',
-        'invoices',
-        'customer_debt_payments',
-        'installment_payments',
-        'installment_plans',
-        'customers',
-        'supplier_invoices',
-        'suppliers',
-        'damaged_items',
-        'expenses',
-        'opening_balance_history',
-        'shifts',
-        'parts',
-        'audit_logs',
-        'users',
-      ];
-      for (const tbl of tables) {
-        this.db.run(`DELETE FROM ${tbl}`);
-      }
-      this.db.run('DELETE FROM sqlite_sequence');
-      this.setSetting('openingBalance', '0', false);
-      this.db.run("DELETE FROM system_settings WHERE key = 'lastAutoBackupAt'");
-    });
+    this.suppressDirty = true;
+    try {
+      this.transaction(() => {
+        const tables = [
+          'invoice_items',
+          'invoices',
+          'customer_debt_payments',
+          'installment_payments',
+          'installment_plans',
+          'customers',
+          'supplier_invoices',
+          'suppliers',
+          'damaged_items',
+          'expenses',
+          'opening_balance_history',
+          'shifts',
+          'parts',
+          'audit_logs',
+          'users',
+        ];
+        for (const tbl of tables) {
+          this.db.run(`DELETE FROM ${tbl}`);
+        }
+        this.db.run('DELETE FROM sqlite_sequence');
+        this.setSetting('openingBalance', '0', false);
+        this.db.run("DELETE FROM system_settings WHERE key = 'lastAutoBackupAt'");
+        this.db.run("DELETE FROM system_settings WHERE key LIKE 'managerSync%'");
+      });
+    } finally {
+      this.suppressDirty = false;
+    }
   }
 
   public getSetting(key: string): string | null {

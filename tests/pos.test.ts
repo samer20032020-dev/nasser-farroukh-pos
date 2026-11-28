@@ -26,6 +26,8 @@ import {
   toLocalDateString,
 } from '../src/shared/dateUtils';
 import { formatUserError, isPrintCanceledMessage } from '../src/shared/errorFormat';
+import { decryptSyncPayload, encryptSyncPayload } from '../src/shared/syncCrypto';
+import { buildManagerSnapshot } from '../src/main/services/managerSyncService';
 
 async function runTests(): Promise<void> {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-pos-test-'));
@@ -341,6 +343,93 @@ async function runTests(): Promise<void> {
       'حدث خطأ في العملية'
     );
     console.log('✓ Clean Arabic error sanitization test passed');
+
+    // 10. Offline-first Manager Sync Snapshot & Cross-platform AES-256-GCM Encryption test
+    // Note: db is freshly reset after step 8, so let's seed an admin, part, and sale to verify snapshot & dirty flag
+    const syncAdmin = financeService.setupInitialAdmin(db, {
+      storeName: 'متجر المزامنة',
+      adminName: 'مدير التجربة',
+      password: 'pass1234',
+    });
+    const syncPart = inventoryService.savePart(
+      db,
+      {
+        name: 'فلتر هواء اختباري',
+        oem_number: 'OEM-SYNC-1',
+        retail_price: 20,
+        wholesale_price: 15,
+        cost_price: 10,
+        quantity: 8,
+        min_stock: 2,
+      },
+      syncAdmin.name
+    );
+    posService.createInvoice(db, {
+      customerId: null,
+      userId: syncAdmin.id,
+      userName: syncAdmin.name,
+      priceTier: 'retail',
+      items: [
+        {
+          partId: syncPart.id,
+          partName: syncPart.name,
+          barcode: syncPart.barcode,
+          oemNumber: syncPart.oem_number,
+          carInfo: '',
+          unit: 'قطعة',
+          quantity: 2,
+          unitPrice: 20,
+          discountAmount: 0,
+          isUnlimited: false,
+        },
+      ],
+      paymentMethod: 'cash',
+      cashPaid: 40,
+    });
+    assert.equal(db.getSetting('managerSyncDirty'), '1', 'Local sale must mark managerSyncDirty = 1');
+
+    const snapshot = buildManagerSnapshot(db, '1.1.0');
+    assert.equal(snapshot.parts.length, 1);
+    assert.equal(snapshot.parts[0].quantity, 6);
+    assert.equal(snapshot.invoices.length, 1);
+    assert.equal(snapshot.invoices[0].items.length, 1);
+    assert.equal(snapshot.daySummary.salesTotal, 40);
+    assert.ok(snapshot.auditLogs.length >= 2);
+
+    const secretPass = 'TestSyncKey_99!';
+    const envelope = encryptSyncPayload(JSON.stringify(snapshot), secretPass);
+    const decryptedNode = JSON.parse(decryptSyncPayload(envelope, secretPass));
+    assert.equal(decryptedNode.daySummary.salesTotal, 40);
+
+    // Verify Browser WebCrypto (SubtleCrypto PBKDF2 + AES-GCM) decrypts the exact same envelope
+    const keyMaterial = await crypto.webcrypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secretPass),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveKey']
+    );
+    const aesKey = await crypto.webcrypto.subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: Buffer.from(envelope.salt, 'base64'),
+        iterations: envelope.iter,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt']
+    );
+    const plainWebBuf = await crypto.webcrypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: Buffer.from(envelope.iv, 'base64') },
+      aesKey,
+      Buffer.from(envelope.ct, 'base64')
+    );
+    const decryptedBrowser = JSON.parse(new TextDecoder().decode(plainWebBuf));
+    assert.equal(decryptedBrowser.parts[0].quantity, 6);
+    assert.equal(decryptedBrowser.invoices[0].invoice_number, snapshot.invoices[0].invoice_number);
+    console.log('✓ Manager Sync snapshot & AES-256-GCM WebCrypto interoperability test passed');
   } finally {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });

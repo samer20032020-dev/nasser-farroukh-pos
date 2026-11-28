@@ -1,22 +1,37 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Cloud,
   CloudDownload,
+  Copy,
   Database,
   Download,
   HardDriveUpload,
+  KeyRound,
+  MessageCircle,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
   Save,
   Settings as SettingsIcon,
   Shield,
+  Smartphone,
   Users,
   X,
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { getPosApi } from '../../shared/ipcClient';
 import { formatFullDateTime } from '../../shared/dateUtils';
-import { AuditLog, BackupEntry, StoreSettings, User, UserPermissions, UserRole } from '../../shared/types';
+import {
+  AuditLog,
+  BackupEntry,
+  ManagerSyncStatus,
+  StoreSettings,
+  User,
+  UserPermissions,
+  UserRole,
+} from '../../shared/types';
 import { useAppStore } from '../store/useAppStore';
 import { useConfirmStore } from '../store/useConfirmStore';
 import { useToastStore } from '../store/useToastStore';
@@ -51,25 +66,53 @@ export const SettingsScreen: React.FC = () => {
   const [newUserPin, setNewUserPin] = useState('');
   const [newUserRole, setNewUserRole] = useState<UserRole>('cashier');
 
+  // Manager Phone Sync state
+  const [syncStatus, setSyncStatus] = useState<ManagerSyncStatus | null>(null);
+  const [syncTokenInput, setSyncTokenInput] = useState('');
+  const [syncPassInput, setSyncPassInput] = useState('');
+  const [syncEmbedKey, setSyncEmbedKey] = useState(true);
+  const [syncQrDataUrl, setSyncQrDataUrl] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
+
   useEffect(() => {
     setForm(settings);
   }, [settings]);
 
   const loadAll = useCallback(async () => {
     const api = getPosApi();
-    const [uList, bList, aList] = await Promise.all([
+    const [uList, bList, aList, mSync] = await Promise.all([
       api.invoke<User[]>('users:list'),
       api.invoke<BackupEntry[]>('backup:list'),
       api.invoke<AuditLog[]>('audit:list', 80),
+      api.invoke<ManagerSyncStatus>('sync:status'),
     ]);
     setUsers(uList);
     setBackups(bList);
     setAuditLogs(aList);
+    setSyncStatus(mSync);
+    if (mSync) {
+      setSyncPassInput((prev) => prev || mSync.passphrase || '');
+      setSyncEmbedKey(mSync.embedKeyInLink);
+    }
   }, []);
 
   useEffect(() => {
     void loadAll();
+    const unsubSync = getPosApi().onSyncStatus((status) => {
+      setSyncStatus(status);
+    });
+    return () => unsubSync();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!syncStatus?.enabled || !syncStatus.portalUrl || !syncStatus.gistId) {
+      setSyncQrDataUrl('');
+      return;
+    }
+    QRCode.toDataURL(syncStatus.portalUrl, { width: 180, margin: 1 })
+      .then((url) => setSyncQrDataUrl(url))
+      .catch(() => setSyncQrDataUrl(''));
+  }, [syncStatus?.enabled, syncStatus?.portalUrl, syncStatus?.gistId]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -464,6 +507,223 @@ export const SettingsScreen: React.FC = () => {
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Manager Phone Sync (Offline-First + Auto Push When Online) */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                تطبيق متابعة المدير على الهاتف (مزامنة تلقائية عند توفر الإنترنت)
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                يعمل البرنامج أوفلاين بالكامل، وفور اتصال الجهاز بالإنترنت يرفع نسخة مشفّرة من المخزون والمبيعات وسجل الموظفين لهاتف المدير خارج البلد.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {syncStatus?.enabled ? (
+              <span
+                className={`px-3 py-1 rounded-full font-bold text-[11px] flex items-center gap-1.5 ${
+                  syncStatus.syncing
+                    ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
+                    : syncStatus.dirty
+                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                }`}
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                {syncStatus.syncing
+                  ? 'جاري المزامنة الآن...'
+                  : syncStatus.dirty
+                    ? 'بانتظار الإنترنت (سيتم الإرسال تلقائياً)'
+                    : 'مفعّل ومحدّث'}
+              </span>
+            ) : (
+              <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold text-[11px]">
+                غير مفعّل
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="lg:col-span-8 space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold mb-1 text-slate-600 dark:text-slate-300">
+                  رمز المزامنة السحابي (GitHub Gist Token — يُدخل مرة واحدة فقط)
+                </label>
+                <input
+                  type="password"
+                  value={syncTokenInput}
+                  onChange={(e) => setSyncTokenInput(e.target.value)}
+                  placeholder={
+                    syncStatus?.hasToken
+                      ? '•••••••••••• (محفوظ ومشفّر — اتركه فارغاً للإبقاء عليه)'
+                      : 'ghp_... (بصلاحية gist فقط)'
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1 text-slate-600 dark:text-slate-300">
+                  مفتاح تشفير البيانات (يُنشأ تلقائياً إذا تُرك فارغاً)
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={syncPassInput}
+                    onChange={(e) => setSyncPassInput(e.target.value)}
+                    placeholder="يُولّد تلقائياً عند الحفظ"
+                    className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={syncEmbedKey}
+                onChange={(e) => setSyncEmbedKey(e.target.checked)}
+              />
+              فتح مباشر على هاتف المدير بدون مطالبة بكلمة سر عند مسح الباركود أو فتح الرابط (موصى به)
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={syncBusy}
+                onClick={async () => {
+                  setSyncBusy(true);
+                  try {
+                    const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:setup', {
+                      token: syncTokenInput || undefined,
+                      passphrase: syncPassInput || undefined,
+                      embedKeyInLink: syncEmbedKey,
+                      actorName: currentUser?.name,
+                    });
+                    setSyncStatus(updated);
+                    setSyncTokenInput('');
+                    setSyncPassInput(updated.passphrase);
+                    showToast('تم تفعيل ومزامنة بوابة هاتف المدير بنجاح', 'success');
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : 'تعذر تفعيل المزامنة', 'error');
+                  } finally {
+                    setSyncBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {syncStatus?.enabled ? 'تحديث الربط والمزامنة' : 'تفعيل وربط هاتف المدير'}
+              </button>
+
+              {syncStatus?.enabled && (
+                <>
+                  <button
+                    type="button"
+                    disabled={syncBusy || syncStatus.syncing}
+                    onClick={async () => {
+                      setSyncBusy(true);
+                      try {
+                        const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:trigger-now', false);
+                        setSyncStatus(updated);
+                        showToast('تمت مزامنة أحدث بيانات اليوم والمخزون لهاتف المدير', 'success');
+                      } catch (err) {
+                        showToast(err instanceof Error ? err.message : 'تعذرت المزامنة حالياً', 'warning');
+                      } finally {
+                        setSyncBusy(false);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.syncing ? 'animate-spin' : ''}`} />
+                    مزامنة الآن
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={syncBusy}
+                    onClick={async () => {
+                      const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:disable', currentUser?.name);
+                      setSyncStatus(updated);
+                      showToast('تم إيقاف المزامنة السحابية', 'info');
+                    }}
+                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    إيقاف
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>
+                آخر مزامنة ناجحة:{' '}
+                <strong className="font-mono-num text-slate-700 dark:text-slate-200">
+                  {syncStatus?.lastSyncedAt ? formatFullDateTime(syncStatus.lastSyncedAt) : 'لم تتم بعد'}
+                </strong>
+              </span>
+              {syncStatus?.lastError && (
+                <span className="text-amber-600 dark:text-amber-400">ملاحظة: {syncStatus.lastError}</span>
+              )}
+            </div>
+          </div>
+
+          {syncStatus?.enabled && syncStatus.gistId && (
+            <div className="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 p-3.5 flex flex-col items-center text-center gap-2.5">
+              {syncQrDataUrl ? (
+                <img
+                  src={syncQrDataUrl}
+                  alt="QR بوابة المدير"
+                  className="w-36 h-36 rounded-xl bg-white p-1.5 border border-slate-200"
+                />
+              ) : (
+                <div className="w-36 h-36 rounded-xl bg-white dark:bg-slate-900 flex items-center justify-center text-slate-400">
+                  <QrCode className="w-10 h-10" />
+                </div>
+              )}
+              <div className="text-[11px] text-slate-500 leading-relaxed">
+                يمسح المدير هذا الكود بكاميرا هاتفه مرة واحدة أو يفتح الرابط المرسل له عبر واتساب.
+              </div>
+              <div className="flex flex-wrap justify-center gap-1.5 w-full">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(syncStatus.portalUrl);
+                    showToast('تم نسخ رابط تطبيق المدير', 'success');
+                  }}
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold flex items-center justify-center gap-1"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  نسخ الرابط
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const msg = encodeURIComponent(
+                      `رابط متابعة ${settings.storeName} من الهاتف:\n${syncStatus.portalUrl}\n(افتح الرابط ثم اختر "إضافة إلى الشاشة الرئيسية" لتثبيته كتطبيق)`
+                    );
+                    await getPosApi().invoke('app:open-external', `https://wa.me/?text=${msg}`);
+                  }}
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-1"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  إرسال واتساب
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

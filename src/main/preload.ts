@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
-import type { UpdateProgressEvent } from '../shared/types';
+import type { ManagerSyncStatus, UpdateProgressEvent } from '../shared/types';
 
 const api = {
   invoke: <T = unknown>(channel: string, ...args: unknown[]): Promise<T> => {
@@ -12,6 +12,13 @@ const api = {
     ipcRenderer.on('system:updateProgress', listener);
     return () => {
       ipcRenderer.removeListener('system:updateProgress', listener);
+    };
+  },
+  onSyncStatus: (callback: (status: ManagerSyncStatus) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, data: ManagerSyncStatus) => callback(data);
+    ipcRenderer.on('sync:status-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('sync:status-changed', listener);
     };
   },
 };
