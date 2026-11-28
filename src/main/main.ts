@@ -203,6 +203,9 @@ function registerIpcHandlers(): void {
   ipcMain.handle('customers:statement', (_e, customerId: number) =>
     financeService.getCustomerStatement(db, customerId)
   );
+  ipcMain.handle('customers:purchased-parts', (_e, customerId: number) =>
+    financeService.getCustomerPurchasedParts(db, customerId)
+  );
   ipcMain.handle('customers:pay-debt', (_e, input) => financeService.recordCustomerDebtPayment(db, input));
 
   // Installments

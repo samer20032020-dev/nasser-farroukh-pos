@@ -4,6 +4,7 @@ import {
   Car,
   CheckCircle2,
   CreditCard,
+  History,
   MessageCircle,
   Minus,
   Plus,
@@ -14,13 +15,22 @@ import {
   Trash2,
   UserPlus,
   Wrench,
+  X,
 } from 'lucide-react';
 import { PART_CATEGORIES } from '../../shared/constants';
+import { formatTableDateTime } from '../../shared/dateUtils';
 import { getPosApi } from '../../shared/ipcClient';
 import { formatMoney, normalizePhoneForWhatsApp, roundCurrency } from '../../shared/formatters';
-import { Customer, InvoiceWithItems, Part, PaymentMethod } from '../../shared/types';
+import {
+  Customer,
+  CustomerPurchasedPart,
+  InvoiceWithItems,
+  Part,
+  PaymentMethod,
+} from '../../shared/types';
 import { useAppStore } from '../store/useAppStore';
 import { useToastStore } from '../store/useToastStore';
+import { useEscapeStack } from '../hooks/useEscapeStack';
 import { buildThermalInvoiceHtml } from '../utils/printTemplates';
 
 interface CartItem {
@@ -66,7 +76,29 @@ export const PosScreen: React.FC = () => {
   const [customServicePrice, setCustomServicePrice] = useState('');
   const [showCustomService, setShowCustomService] = useState(false);
 
+  // Selected customer vehicle & purchased parts history
+  const [customerParts, setCustomerParts] = useState<CustomerPurchasedPart[]>([]);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+
+  useEscapeStack('pos-customer-history-modal', historyModalOpen, () => setHistoryModalOpen(false));
+
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const selectedCustomer = useMemo(
+    () => customers.find((c) => c.id === selectedCustomerId) || null,
+    [customers, selectedCustomerId]
+  );
+
+  useEffect(() => {
+    if (!selectedCustomerId) {
+      setCustomerParts([]);
+      return;
+    }
+    getPosApi()
+      .invoke<CustomerPurchasedPart[]>('customers:purchased-parts', selectedCustomerId)
+      .then((rows) => setCustomerParts(rows))
+      .catch(() => setCustomerParts([]));
+  }, [selectedCustomerId, lastInvoice]);
 
   const loadData = useCallback(async () => {
     const api = getPosApi();
@@ -710,11 +742,16 @@ export const PosScreen: React.FC = () => {
                   className="w-full pr-8 pl-2 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
                 >
                   <option value="">عميل نقدي (مباشر)</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.balance > 0 ? `(ذمة: ${fmt(c.balance)})` : ''}
-                    </option>
-                  ))}
+                  {customers.map((c) => {
+                    const carLabel = [c.car_make, c.car_model, c.car_year].filter(Boolean).join(' ') || c.car_info;
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {carLabel ? ` — ${carLabel}` : ''}
+                        {c.balance > 0 ? ` (ذمة: ${fmt(c.balance)})` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>
@@ -729,6 +766,38 @@ export const PosScreen: React.FC = () => {
               />
             </div>
           </div>
+
+          {selectedCustomer && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/70 text-[11px]">
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 truncate">
+                  <Car className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span className="truncate">
+                    {[selectedCustomer.car_make, selectedCustomer.car_model, selectedCustomer.car_year]
+                      .filter(Boolean)
+                      .join(' ') ||
+                      selectedCustomer.car_info ||
+                      'لا توجد سيارة مسجلة'}
+                  </span>
+                </div>
+                {(selectedCustomer.plate_number || selectedCustomer.vin_number) && (
+                  <div className="text-[10px] font-mono-num text-slate-500 dark:text-slate-400 truncate">
+                    {selectedCustomer.plate_number ? `لوحة: ${selectedCustomer.plate_number}` : ''}
+                    {selectedCustomer.plate_number && selectedCustomer.vin_number ? ' • ' : ''}
+                    {selectedCustomer.vin_number ? `VIN: ${selectedCustomer.vin_number}` : ''}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryModalOpen(true)}
+                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-amber-500 dark:text-slate-950 text-white font-bold flex items-center gap-1"
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>سجل القطع ({customerParts.length})</span>
+              </button>
+            </div>
+          )}
 
           {/* Payment Method */}
           <div className="grid grid-cols-5 gap-1.5 text-[11px] font-bold">
@@ -833,6 +902,102 @@ export const PosScreen: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Customer Purchased Parts History Modal */}
+      {historyModalOpen && selectedCustomer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+              <div>
+                <h3 className="font-bold text-sm flex items-center gap-2">
+                  <History className="w-4 h-4 text-amber-500" />
+                  سجل القطع المشتراة سابقاً — {selectedCustomer.name}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5 font-mono-num">
+                  {[
+                    selectedCustomer.car_make,
+                    selectedCustomer.car_model,
+                    selectedCustomer.car_year,
+                    selectedCustomer.plate_number ? `لوحة: ${selectedCustomer.plate_number}` : '',
+                    selectedCustomer.vin_number ? `VIN: ${selectedCustomer.vin_number}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' • ') || 'لا توجد بيانات سيارة مسجلة'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              {customerParts.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-400">
+                  لم يشترِ هذا العميل أي قطع من قبل
+                </div>
+              ) : (
+                <table className="w-full text-xs text-right">
+                  <thead className="bg-slate-100 dark:bg-slate-800">
+                    <tr>
+                      <th className="p-2.5">التاريخ</th>
+                      <th className="p-2.5">القطعة</th>
+                      <th className="p-2.5">OEM / الباركود</th>
+                      <th className="p-2.5 text-center">الكمية</th>
+                      <th className="p-2.5">السعر السابق</th>
+                      <th className="p-2.5 text-center">إعادة طلب</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {customerParts.map((cp, idx) => {
+                      const livePart = cp.part_id ? parts.find((p) => p.id === cp.part_id) : undefined;
+                      const canAdd = livePart
+                        ? livePart.is_unlimited === 1 || livePart.quantity > 0
+                        : Boolean(cp.is_unlimited);
+                      return (
+                        <tr key={`${cp.invoice_id}-${idx}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                          <td className="p-2.5 font-mono-num text-slate-500">
+                            <div>{formatTableDateTime(cp.created_at)}</div>
+                            <div className="text-[10px]">{cp.invoice_number}</div>
+                          </td>
+                          <td className="p-2.5 font-bold">{cp.part_name}</td>
+                          <td className="p-2.5 font-mono-num text-slate-500">
+                            {cp.oem_number || cp.barcode || '—'}
+                          </td>
+                          <td className="p-2.5 text-center font-mono-num font-bold">
+                            {cp.quantity} {cp.unit}
+                          </td>
+                          <td className="p-2.5 font-mono-num">{fmt(cp.unit_price)}</td>
+                          <td className="p-2.5 text-center">
+                            {livePart ? (
+                              <button
+                                type="button"
+                                disabled={!canAdd}
+                                onClick={() => {
+                                  addPartToCart(livePart);
+                                  showToast(`تمت إضافة "${livePart.name}" للسلة`, 'success');
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-slate-950 font-bold"
+                              >
+                                {canAdd ? '+ للسلة' : 'نفذت'}
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">غير متاح</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

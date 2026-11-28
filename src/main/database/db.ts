@@ -103,9 +103,26 @@ export class DatabaseManager {
 
     this.db.run('PRAGMA foreign_keys = ON;');
     this.db.run(SCHEMA_SQL);
+    this.ensureCustomerVehicleColumns();
     this.seedDefaults();
     this.reconcileUnlinkedCustomerDebts();
     this.save();
+  }
+
+  private ensureCustomerVehicleColumns(): void {
+    const cols = this.queryAll<{ name: string }>('PRAGMA table_info(customers)').map((c) => c.name);
+    const additions: Array<[string, string]> = [
+      ['car_make', "TEXT NOT NULL DEFAULT ''"],
+      ['car_model', "TEXT NOT NULL DEFAULT ''"],
+      ['car_year', "TEXT NOT NULL DEFAULT ''"],
+      ['plate_number', "TEXT NOT NULL DEFAULT ''"],
+      ['vin_number', "TEXT NOT NULL DEFAULT ''"],
+    ];
+    for (const [col, def] of additions) {
+      if (!cols.includes(col)) {
+        this.db.run(`ALTER TABLE customers ADD COLUMN ${col} ${def}`);
+      }
+    }
   }
 
   public getRawDb(): SqlJsDatabase {
@@ -224,6 +241,7 @@ export class DatabaseManager {
     this.db = new SQL.Database(new Uint8Array(fileBuffer));
     this.db.run('PRAGMA foreign_keys = ON;');
     this.db.run(SCHEMA_SQL);
+    this.ensureCustomerVehicleColumns();
     this.seedDefaults();
     this.reconcileUnlinkedCustomerDebts();
     this.save();

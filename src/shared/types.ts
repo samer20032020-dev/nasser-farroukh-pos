@@ -123,11 +123,32 @@ export interface Customer {
   phone: string;
   customer_type: CustomerType;
   car_info: string;
+  car_make: string;
+  car_model: string;
+  car_year: string;
+  plate_number: string;
+  vin_number: string;
   address: string;
   credit_limit: number;
   balance: number; // positive = customer owes store
   notes: string;
   created_at: string;
+}
+
+export interface CustomerPurchasedPart {
+  invoice_id: number;
+  invoice_number: string;
+  created_at: string;
+  part_id: number | null;
+  part_name: string;
+  barcode: string;
+  oem_number: string;
+  car_info: string;
+  unit: string;
+  quantity: number;
+  unit_price: number;
+  total_price: number;
+  is_unlimited: number;
 }
 
 export interface CustomerDebtPayment {

@@ -6,6 +6,7 @@ import {
   AuditLog,
   Customer,
   CustomerDebtPayment,
+  CustomerPurchasedPart,
   CustomerType,
   DamagedItem,
   Expense,
@@ -217,8 +218,12 @@ export function listCustomers(db: DatabaseManager, search?: string): Customer[] 
   if (search && search.trim()) {
     const q = `%${search.trim()}%`;
     return db.queryAll<Customer>(
-      'SELECT * FROM customers WHERE name LIKE ? OR phone LIKE ? OR car_info LIKE ? ORDER BY balance DESC, name ASC',
-      [q, q, q]
+      `SELECT * FROM customers
+       WHERE name LIKE ? OR phone LIKE ? OR car_info LIKE ?
+          OR car_make LIKE ? OR car_model LIKE ? OR car_year LIKE ?
+          OR plate_number LIKE ? OR vin_number LIKE ?
+       ORDER BY balance DESC, name ASC`,
+      [q, q, q, q, q, q, q, q]
     );
   }
   return db.queryAll<Customer>('SELECT * FROM customers ORDER BY balance DESC, name ASC');
@@ -232,6 +237,11 @@ export function saveCustomer(
     phone?: string;
     customer_type?: CustomerType;
     car_info?: string;
+    car_make?: string;
+    car_model?: string;
+    car_year?: string;
+    plate_number?: string;
+    vin_number?: string;
     address?: string;
     credit_limit?: number;
     notes?: string;
@@ -241,15 +251,32 @@ export function saveCustomer(
   const name = input.name.trim();
   if (!name) throw new Error('اسم العميل أو الورشة مطلوب');
 
+  const carMake = (input.car_make || '').trim();
+  const carModel = (input.car_model || '').trim();
+  const carYear = (input.car_year || '').trim();
+  const plateNumber = (input.plate_number || '').trim().toUpperCase();
+  const vinNumber = (input.vin_number || '').trim().toUpperCase();
+  const computedCarInfo =
+    [carMake, carModel, carYear].filter(Boolean).join(' ').trim() || (input.car_info || '').trim();
+
   return db.transaction(() => {
     if (input.id) {
       db.run(
-        `UPDATE customers SET name = ?, phone = ?, customer_type = ?, car_info = ?, address = ?, credit_limit = ?, notes = ? WHERE id = ?`,
+        `UPDATE customers
+         SET name = ?, phone = ?, customer_type = ?, car_info = ?,
+             car_make = ?, car_model = ?, car_year = ?, plate_number = ?, vin_number = ?,
+             address = ?, credit_limit = ?, notes = ?
+         WHERE id = ?`,
         [
           name,
           input.phone || '',
           input.customer_type || 'retail',
-          input.car_info || '',
+          computedCarInfo,
+          carMake,
+          carModel,
+          carYear,
+          plateNumber,
+          vinNumber,
           input.address || '',
           Number(input.credit_limit) || 0,
           input.notes || '',
@@ -260,13 +287,20 @@ export function saveCustomer(
       return db.queryOne<Customer>('SELECT * FROM customers WHERE id = ?', [input.id])!;
     } else {
       const res = db.run(
-        `INSERT INTO customers (name, phone, customer_type, car_info, address, credit_limit, balance, notes, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        `INSERT INTO customers (
+          name, phone, customer_type, car_info, car_make, car_model, car_year, plate_number, vin_number,
+          address, credit_limit, balance, notes, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
         [
           name,
           input.phone || '',
           input.customer_type || 'retail',
-          input.car_info || '',
+          computedCarInfo,
+          carMake,
+          carModel,
+          carYear,
+          plateNumber,
+          vinNumber,
           input.address || '',
           Number(input.credit_limit) || 0,
           input.notes || '',
@@ -279,6 +313,36 @@ export function saveCustomer(
   });
 }
 
+export function getCustomerPurchasedParts(
+  db: DatabaseManager,
+  customerId: number
+): CustomerPurchasedPart[] {
+  return db.queryAll<CustomerPurchasedPart>(
+    `SELECT
+      inv.id as invoice_id,
+      inv.invoice_number,
+      inv.created_at,
+      ii.part_id,
+      ii.part_name,
+      ii.barcode,
+      ii.oem_number,
+      ii.car_info,
+      ii.unit,
+      (ii.quantity - ii.returned_quantity) as quantity,
+      ii.unit_price,
+      ii.total_price,
+      ii.is_unlimited
+     FROM invoice_items ii
+     INNER JOIN invoices inv ON inv.id = ii.invoice_id
+     WHERE inv.customer_id = ?
+       AND inv.status != 'returned'
+       AND (ii.quantity - ii.returned_quantity) > 0
+     ORDER BY inv.created_at DESC, ii.id DESC
+     LIMIT 100`,
+    [customerId]
+  );
+}
+
 export function getCustomerStatement(
   db: DatabaseManager,
   customerId: number
@@ -286,6 +350,7 @@ export function getCustomerStatement(
   customer: Customer;
   invoices: Invoice[];
   payments: CustomerDebtPayment[];
+  purchasedParts: CustomerPurchasedPart[];
 } {
   const customer = db.queryOne<Customer>('SELECT * FROM customers WHERE id = ?', [customerId]);
   if (!customer) throw new Error('العميل غير موجود');
@@ -301,7 +366,8 @@ export function getCustomerStatement(
      ORDER BY p.created_at DESC, p.id DESC`,
     [customerId]
   );
-  return { customer, invoices, payments };
+  const purchasedParts = getCustomerPurchasedParts(db, customerId);
+  return { customer, invoices, payments, purchasedParts };
 }
 
 export function recordCustomerDebtPayment(

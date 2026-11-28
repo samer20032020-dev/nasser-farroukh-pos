@@ -100,12 +100,23 @@ async function runTests(): Promise<void> {
     assert.equal(inventoryService.getLowStockParts(db).length, 0);
     console.log('✓ Auto parts inventory creation passed');
 
-    // 3. Customers + Sequential Invoice Numbering + Anti-COUNT(*) collision check
+    // 3. Customers (Vehicle + VIN) + Sequential Invoice Numbering + Anti-COUNT(*) collision check
     const workshop = financeService.saveCustomer(
       db,
-      { name: 'كراج أبو أحمد', phone: '0795555555', customer_type: 'workshop' },
+      {
+        name: 'كراج أبو أحمد',
+        phone: '0795555555',
+        customer_type: 'workshop',
+        car_make: 'تويوتا',
+        car_model: 'كامري',
+        car_year: '2021',
+        plate_number: '12-34567',
+        vin_number: '4t1b11hkxju123456',
+      },
       'أبو ناصر (المدير)'
     );
+    assert.equal(workshop.vin_number, '4T1B11HKXJU123456');
+    assert.equal(financeService.listCustomers(db, '4T1B11HKXJU123456').length, 1);
 
     const inv1 = posService.createInvoice(db, {
       customerId: workshop.id,
@@ -122,6 +133,10 @@ async function runTests(): Promise<void> {
       cliqPaid: 0,
       creditAmount: 30,
     });
+
+    const historyParts = financeService.getCustomerPurchasedParts(db, workshop.id);
+    assert.equal(historyParts.length, 2, 'Customer purchased parts history should include both items');
+    assert.ok(historyParts.some((p) => p.part_name === brakePads.name));
 
     const year = new Date().getFullYear();
     assert.equal(inv1.invoice_number, `INV-${year}-00001`);
