@@ -574,9 +574,21 @@ export const PosScreen: React.FC = () => {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() =>
-                    void getPosApi().invoke('print:html', buildThermalInvoiceHtml(lastInvoice, settings))
-                  }
+                  onClick={() => {
+                    void getPosApi()
+                      .invoke<{ printed?: boolean; canceled?: boolean } | void>(
+                        'print:html',
+                        buildThermalInvoiceHtml(lastInvoice, settings)
+                      )
+                      .then((res) => {
+                        if (res && res.canceled) {
+                          showToast('تم إلغاء الطباعة', 'info');
+                        } else {
+                          showToast('تم إرسال الفاتورة للطباعة', 'success');
+                        }
+                      })
+                      .catch(() => showToast('تعذرت الطباعة — تأكد من الطابعة', 'warning'));
+                  }}
                   className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold flex items-center gap-1"
                   title="إعادة طباعة آخر فاتورة"
                 >

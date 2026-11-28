@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { formatUserError, stripTechnicalErrorWrappers } from '../../shared/errorFormat';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -17,8 +18,14 @@ interface ToastState {
 export const useToastStore = create<ToastState>((set, get) => ({
   toasts: [],
   showToast: (message, type = 'info', durationMs = 3500) => {
+    const cleanMessage =
+      type === 'error'
+        ? formatUserError(message, 'تعذر إتمام العملية، يرجى المحاولة مرة أخرى')
+        : /invoking remote method|^error:/i.test(message)
+          ? stripTechnicalErrorWrappers(message) || message
+          : message;
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    set({ toasts: [...get().toasts, { id, type, message }] });
+    set({ toasts: [...get().toasts, { id, type, message: cleanMessage }] });
     if (durationMs > 0) {
       setTimeout(() => {
         get().dismissToast(id);

@@ -52,8 +52,12 @@ export const InvoicesScreen: React.FC = () => {
       const details = await api.invoke<InvoiceWithItems | null>('pos:invoice-details', invoiceId);
       if (!details) return;
       const html = buildThermalInvoiceHtml(details, settings);
-      await api.invoke('print:html', html);
-      showToast(`تم إرسال الفاتورة ${details.invoice_number} للطباعة`, 'success');
+      const res = await api.invoke<{ printed?: boolean; canceled?: boolean } | void>('print:html', html);
+      if (res && res.canceled) {
+        showToast('تم إلغاء الطباعة', 'info');
+      } else {
+        showToast(`تم إرسال الفاتورة ${details.invoice_number} للطباعة`, 'success');
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر الطباعة', 'error');
     }

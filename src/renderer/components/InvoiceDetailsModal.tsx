@@ -51,8 +51,12 @@ export const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
     if (!invoice) return;
     try {
       const html = buildThermalInvoiceHtml(invoice, settings);
-      await getPosApi().invoke('print:html', html);
-      showToast('تم إرسال الفاتورة للطباعة', 'success');
+      const res = await getPosApi().invoke<{ printed?: boolean; canceled?: boolean } | void>('print:html', html);
+      if (res && res.canceled) {
+        showToast('تم إلغاء الطباعة', 'info');
+      } else {
+        showToast('تم إرسال الفاتورة للطباعة', 'success');
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر الطباعة', 'error');
     }

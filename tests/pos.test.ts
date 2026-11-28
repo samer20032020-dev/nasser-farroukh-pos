@@ -25,6 +25,7 @@ import {
   parseUtcDate,
   toLocalDateString,
 } from '../src/shared/dateUtils';
+import { formatUserError, isPrintCanceledMessage } from '../src/shared/errorFormat';
 
 async function runTests(): Promise<void> {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-pos-test-'));
@@ -317,6 +318,29 @@ async function runTests(): Promise<void> {
     assert.equal(inventoryService.listParts(db).length, 0, 'Factory reset must clear parts');
     assert.equal(financeService.listCustomers(db).length, 0, 'Factory reset must clear customers');
     console.log('✓ Factory reset test passed');
+
+    // 9. Clean Arabic Error Sanitization test (never leak IPC/technical error codes)
+    assert.equal(
+      isPrintCanceledMessage("Error invoking remote method 'print:html': Error: Print job canceled"),
+      true
+    );
+    assert.equal(
+      formatUserError("Error invoking remote method 'print:html': Error: Print job canceled"),
+      'تم إلغاء الطباعة'
+    );
+    assert.equal(
+      formatUserError("Error invoking remote method 'pos:create-invoice': Error: الكمية المطلوبة غير متوفرة"),
+      'الكمية المطلوبة غير متوفرة'
+    );
+    assert.equal(
+      formatUserError("Error invoking remote method 'db:save': Error: ENOENT: no such file or directory"),
+      'الملف المطلوب غير موجود'
+    );
+    assert.equal(
+      formatUserError('TypeError: Cannot read properties of undefined', 'حدث خطأ في العملية'),
+      'حدث خطأ في العملية'
+    );
+    console.log('✓ Clean Arabic error sanitization test passed');
   } finally {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });

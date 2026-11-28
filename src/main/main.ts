@@ -79,7 +79,16 @@ async function createMainWindow(): Promise<void> {
   });
 }
 
-async function printHtmlContent(html: string, silent: boolean, paperWidth: '80mm' | '58mm'): Promise<void> {
+interface PrintResult {
+  printed: boolean;
+  canceled: boolean;
+}
+
+async function printHtmlContent(
+  html: string,
+  silent: boolean,
+  paperWidth: '80mm' | '58mm'
+): Promise<PrintResult> {
   const printWin = new BrowserWindow({
     show: false,
     width: paperWidth === '58mm' ? 240 : 320,
@@ -93,7 +102,7 @@ async function printHtmlContent(html: string, silent: boolean, paperWidth: '80mm
 
   try {
     await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-    await new Promise<void>((resolve, reject) => {
+    return await new Promise<PrintResult>((resolve, reject) => {
       printWin.webContents.print(
         {
           silent,
@@ -101,11 +110,16 @@ async function printHtmlContent(html: string, silent: boolean, paperWidth: '80mm
           margins: { marginType: 'none' },
         },
         (success, failureReason) => {
-          if (!success && failureReason && failureReason !== 'cancelled') {
-            reject(new Error(failureReason));
-          } else {
-            resolve();
+          if (success) {
+            resolve({ printed: true, canceled: false });
+            return;
           }
+          const reason = (failureReason || '').trim().toLowerCase();
+          if (!reason || reason.includes('cancel')) {
+            resolve({ printed: false, canceled: true });
+            return;
+          }
+          reject(new Error('تعذرت الطباعة — تأكد من توصيل الطابعة أو إعداداتها'));
         }
       );
     });
@@ -277,7 +291,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('print:html', async (_e, html: string, silentOverride?: boolean) => {
     const settings = db.getAllSettings();
     const silent = silentOverride !== undefined ? silentOverride : settings.silentPrint;
-    await printHtmlContent(html, silent, settings.printerPaperWidth);
+    return await printHtmlContent(html, silent, settings.printerPaperWidth);
   });
 
   ipcMain.handle('drawer:open', async () => {

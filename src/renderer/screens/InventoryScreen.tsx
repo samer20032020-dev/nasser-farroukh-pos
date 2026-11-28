@@ -163,9 +163,13 @@ export const InventoryScreen: React.FC = () => {
     if (!printPart) return;
     try {
       const html = buildBarcodeLabelHtml(printPart, settings, printCopies);
-      await getPosApi().invoke('print:html', html);
-      showToast('تم إرسال ملصق الباركود للطباعة', 'success');
-      setPrintPart(null);
+      const res = await getPosApi().invoke<{ printed?: boolean; canceled?: boolean } | void>('print:html', html);
+      if (res && res.canceled) {
+        showToast('تم إلغاء الطباعة', 'info');
+      } else {
+        showToast('تم إرسال ملصق الباركود للطباعة', 'success');
+        setPrintPart(null);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'فشلت طباعة الملصق', 'error');
     }

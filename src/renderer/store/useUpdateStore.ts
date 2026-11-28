@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { formatUserError } from '../../shared/errorFormat';
 import { getPosApi } from '../../shared/ipcClient';
 import { UpdateProgressEvent, UpdateStatusInfo } from '../../shared/types';
 import { useAppStore } from './useAppStore';
@@ -44,8 +45,9 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
         set({ info });
 
         if (info.error) {
-          set({ status: 'error', errorMessage: info.error });
-          if (!silent) showToast(`تعذر التحقق من التحديثات: ${info.error}`, 'warning');
+          const cleanErr = formatUserError(info.error, 'تعذر التحقق من التحديثات');
+          set({ status: 'error', errorMessage: cleanErr });
+          if (!silent) showToast(cleanErr, 'warning');
           return;
         }
 
