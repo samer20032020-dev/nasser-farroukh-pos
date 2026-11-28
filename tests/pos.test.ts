@@ -47,7 +47,9 @@ async function runTests(): Promise<void> {
     assert.equal(initialAdmin.role, 'admin');
     assert.equal(financeService.needsInitialSetup(db), false);
     assert.ok(financeService.loginWithPin(db, 'pass1234') !== null);
-    console.log('✓ First-time admin onboarding tests passed');
+    assert.ok(financeService.loginWithCredentials(db, 'أبو ناصر (المدير)', 'pass1234') !== null);
+    assert.equal(financeService.loginWithCredentials(db, 'اسم خاطئ', 'pass1234'), null);
+    console.log('✓ First-time admin onboarding & credentials login tests passed');
 
     // 1. Date Utils Tests
     const utcSql = '2026-11-28 00:30:00';
@@ -308,6 +310,13 @@ async function runTests(): Promise<void> {
     assert.throws(() => extractAndVerifyTpkg(evilPkgPath, stagingDir, '1.2.3'), /غير آمن/);
 
     console.log('✓ Live bundle updater (TPKG1 pack, verify, security & promote) tests passed');
+
+    // 8. Factory Reset test
+    db.factoryReset();
+    assert.equal(financeService.needsInitialSetup(db), true, 'Factory reset must clear users');
+    assert.equal(inventoryService.listParts(db).length, 0, 'Factory reset must clear parts');
+    assert.equal(financeService.listCustomers(db).length, 0, 'Factory reset must clear customers');
+    console.log('✓ Factory reset test passed');
   } finally {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });

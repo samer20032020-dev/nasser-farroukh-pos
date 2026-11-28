@@ -255,6 +255,34 @@ export class DatabaseManager {
     );
   }
 
+  public factoryReset(): void {
+    this.transaction(() => {
+      const tables = [
+        'invoice_items',
+        'invoices',
+        'customer_debt_payments',
+        'installment_payments',
+        'installment_plans',
+        'customers',
+        'supplier_invoices',
+        'suppliers',
+        'damaged_items',
+        'expenses',
+        'opening_balance_history',
+        'shifts',
+        'parts',
+        'audit_logs',
+        'users',
+      ];
+      for (const tbl of tables) {
+        this.db.run(`DELETE FROM ${tbl}`);
+      }
+      this.db.run('DELETE FROM sqlite_sequence');
+      this.setSetting('openingBalance', '0', false);
+      this.db.run("DELETE FROM system_settings WHERE key = 'lastAutoBackupAt'");
+    });
+  }
+
   public getSetting(key: string): string | null {
     const row = this.queryOne<{ value: string }>('SELECT value FROM system_settings WHERE key = ?', [key]);
     return row ? row.value : null;

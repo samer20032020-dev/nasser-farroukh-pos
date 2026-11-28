@@ -87,6 +87,30 @@ export function loginWithPin(db: DatabaseManager, pin: string): User | null {
   return row ? parseUserRow(row) : null;
 }
 
+export function loginWithCredentials(
+  db: DatabaseManager,
+  name: string,
+  password: string
+): User | null {
+  const cleanName = (name || '').trim();
+  const cleanPass = (password || '').trim();
+  if (!cleanName || !cleanPass) return null;
+
+  const row = db.queryOne<Record<string, unknown>>(
+    'SELECT * FROM users WHERE LOWER(TRIM(name)) = LOWER(?) AND pin = ? AND is_active = 1 LIMIT 1',
+    [cleanName, cleanPass]
+  );
+  return row ? parseUserRow(row) : null;
+}
+
+export function listLoginUserNames(
+  db: DatabaseManager
+): Array<{ id: number; name: string; role: UserRole }> {
+  return db.queryAll<{ id: number; name: string; role: UserRole }>(
+    'SELECT id, name, role FROM users WHERE is_active = 1 ORDER BY id ASC'
+  );
+}
+
 export function listUsers(db: DatabaseManager): User[] {
   const rows = db.queryAll<Record<string, unknown>>('SELECT * FROM users ORDER BY id ASC');
   return rows.map(parseUserRow);

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Delete, Eye, EyeOff, Grid3X3, LogIn } from 'lucide-react';
+import { CheckCircle2, Delete, Eye, EyeOff, Grid3X3, LogIn, User as UserIcon } from 'lucide-react';
 import { getPosApi } from '../../shared/ipcClient';
-import { User } from '../../shared/types';
+import { User, UserRole } from '../../shared/types';
 import { useAppStore } from '../store/useAppStore';
 import { useToastStore } from '../store/useToastStore';
 import { AutoLogoIcon } from './AutoLogoIcon';
@@ -11,8 +11,10 @@ export const PinLoginScreen: React.FC = () => {
     useAppStore();
   const { showToast } = useToastStore();
 
-  // Normal login state
+  // Normal login state (Name + Password)
+  const [loginName, setLoginName] = useState('');
   const [pin, setPin] = useState('');
+  const [accounts, setAccounts] = useState<Array<{ id: number; name: string; role: UserRole }>>([]);
   const [showPin, setShowPin] = useState(false);
   const [showKeypad, setShowKeypad] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -23,7 +25,8 @@ export const PinLoginScreen: React.FC = () => {
   const [setupPassword, setSetupPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const passInputRef = useRef<HTMLInputElement>(null);
   const adminNameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -33,25 +36,44 @@ export const PinLoginScreen: React.FC = () => {
   useEffect(() => {
     if (needsSetup) {
       adminNameRef.current?.focus();
-    } else {
-      inputRef.current?.focus();
+      return;
     }
+    getPosApi()
+      .invoke<Array<{ id: number; name: string; role: UserRole }>>('auth:login-accounts')
+      .then((list) => {
+        setAccounts(list);
+        if (list.length === 1 && !loginName) {
+          setLoginName(list[0].name);
+          passInputRef.current?.focus();
+        } else {
+          nameInputRef.current?.focus();
+        }
+      })
+      .catch(() => {
+        nameInputRef.current?.focus();
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsSetup]);
 
-  const handleLoginSubmit = async (enteredPin = pin) => {
-    if (!enteredPin.trim()) {
-      showToast('الرجاء إدخال كلمة السر أو رمز الدخول', 'warning');
-      inputRef.current?.focus();
+  const handleLoginSubmit = async () => {
+    if (!loginName.trim()) {
+      showToast('الرجاء إدخال اسم المستخدم', 'warning');
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (!pin.trim()) {
+      showToast('الرجاء إدخال كلمة السر', 'warning');
+      passInputRef.current?.focus();
       return;
     }
     setLoading(true);
     try {
       const api = getPosApi();
-      const user = await api.invoke<User | null>('auth:login-pin', enteredPin);
+      const user = await api.invoke<User | null>('auth:login-credentials', loginName.trim(), pin);
       if (!user) {
-        showToast('كلمة السر أو رمز الدخول غير صحيح', 'error');
+        showToast('اسم المستخدم أو كلمة السر غير صحيحة', 'error');
         setPin('');
-        inputRef.current?.focus();
+        passInputRef.current?.focus();
       } else {
         setCurrentUser(user);
         showToast(`أهلاً بك، ${user.name}`, 'success');
@@ -101,7 +123,7 @@ export const PinLoginScreen: React.FC = () => {
   const appendDigit = (d: string) => {
     if (pin.length >= 32) return;
     setPin((p) => p + d);
-    inputRef.current?.focus();
+    passInputRef.current?.focus();
   };
 
   return (
@@ -207,18 +229,39 @@ export const PinLoginScreen: React.FC = () => {
               e.preventDefault();
               void handleLoginSubmit();
             }}
-            className="space-y-4"
+            className="space-y-3"
           >
+            {/* Username Field */}
+            <div className="relative">
+              <UserIcon className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                ref={nameInputRef}
+                type="text"
+                list="nf-login-users"
+                value={loginName}
+                onChange={(e) => setLoginName(e.target.value)}
+                placeholder="اسم المستخدم"
+                className="w-full py-3 pr-10 pl-4 text-sm font-semibold rounded-2xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-slate-900 dark:focus:border-amber-500 transition"
+              />
+              {accounts.length > 0 && (
+                <datalist id="nf-login-users">
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.name} />
+                  ))}
+                </datalist>
+              )}
+            </div>
+
+            {/* Password Field */}
             <div className="relative">
               <input
-                ref={inputRef}
+                ref={passInputRef}
                 type={showPin ? 'text' : 'password'}
-                autoFocus
                 maxLength={32}
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 placeholder="كلمة السر / رمز الدخول"
-                className="w-full py-3.5 px-11 text-center text-lg font-mono-num font-bold tracking-[0.25em] rounded-2xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-sans placeholder:text-sm focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-slate-900 dark:focus:border-amber-500 transition"
+                className="w-full py-3.5 px-11 text-center text-base font-mono-num font-bold tracking-[0.2em] rounded-2xl bg-slate-50/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:tracking-normal placeholder:font-sans placeholder:text-sm focus:outline-none focus:bg-white dark:focus:bg-slate-800 focus:border-slate-900 dark:focus:border-amber-500 transition"
               />
               <button
                 type="button"
@@ -246,7 +289,7 @@ export const PinLoginScreen: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setPin('');
-                    inputRef.current?.focus();
+                    passInputRef.current?.focus();
                   }}
                   className="py-2.5 rounded-xl text-xs font-bold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 active:scale-95 transition"
                 >
@@ -263,7 +306,7 @@ export const PinLoginScreen: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setPin((p) => p.slice(0, -1));
-                    inputRef.current?.focus();
+                    passInputRef.current?.focus();
                   }}
                   className="py-2.5 rounded-xl flex items-center justify-center bg-slate-100/80 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 active:scale-95 transition"
                 >
@@ -289,7 +332,7 @@ export const PinLoginScreen: React.FC = () => {
               type="button"
               onClick={() => {
                 setShowKeypad((v) => !v);
-                inputRef.current?.focus();
+                passInputRef.current?.focus();
               }}
               className="inline-flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-200 transition"
             >

@@ -149,7 +149,29 @@ function registerIpcHandlers(): void {
     (_e, input: { storeName?: string; adminName: string; password: string }) =>
       financeService.setupInitialAdmin(db, input)
   );
+  ipcMain.handle('auth:login-accounts', () => financeService.listLoginUserNames(db));
+  ipcMain.handle('auth:login-credentials', (_e, name: string, password: string) =>
+    financeService.loginWithCredentials(db, name, password)
+  );
   ipcMain.handle('auth:login-pin', (_e, pin: string) => financeService.loginWithPin(db, pin));
+  ipcMain.handle('system:factory-reset', (_e, adminName: string, adminPassword: string) => {
+    const admin = financeService.loginWithCredentials(db, adminName, adminPassword);
+    if (!admin || admin.role !== 'admin') {
+      throw new Error('كلمة سر المدير غير صحيحة');
+    }
+    db.factoryReset();
+    const backupDir = path.join(app.getPath('userData'), 'backups');
+    if (fs.existsSync(backupDir)) {
+      for (const file of fs.readdirSync(backupDir)) {
+        try {
+          fs.unlinkSync(path.join(backupDir, file));
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return { reset: true };
+  });
   ipcMain.handle('users:list', () => financeService.listUsers(db));
   ipcMain.handle('users:save', (_e, input, actorName: string) =>
     financeService.saveUser(db, input, actorName)
