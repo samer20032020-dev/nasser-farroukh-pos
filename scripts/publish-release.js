@@ -137,8 +137,14 @@ async function main() {
     console.log(`Building & packing v${version}...`);
     execSync('npm run build', { stdio: 'inherit', cwd: projectRoot });
   }
-  const tpkg = packAppBundle(projectRoot, path.join(releaseDir, 'nasserfarroukh-update.tpkg'));
-  console.log(`Packed ${path.basename(tpkg.outFile)} (${(tpkg.sizeBytes / 1024).toFixed(1)} KB)`);
+  const tpkgOutPath = path.join(releaseDir, 'nasserfarroukh-update.tpkg');
+  const tpkg =
+    process.env.SKIP_PACK === '1' && fs.existsSync(tpkgOutPath)
+      ? { outFile: tpkgOutPath, sizeBytes: fs.statSync(tpkgOutPath).size }
+      : packAppBundle(projectRoot, tpkgOutPath);
+  console.log(
+    `${process.env.SKIP_PACK === '1' ? 'Using existing' : 'Packed'} ${path.basename(tpkg.outFile)} (${(tpkg.sizeBytes / 1024).toFixed(1)} KB)`
+  );
 
   const setupPath = path.join(releaseDir, 'NasserFarroukhPOS-Setup.exe');
   if (!fs.existsSync(setupPath)) {
