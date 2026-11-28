@@ -5,6 +5,7 @@ import { Part, Shift, StoreSettings, User } from '../../shared/types';
 
 export type NavTab =
   | 'pos'
+  | 'invoices'
   | 'inventory'
   | 'customers'
   | 'suppliers'

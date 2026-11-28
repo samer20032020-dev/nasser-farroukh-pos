@@ -5,6 +5,7 @@ import { ToastContainer } from './components/ToastContainer';
 import { PinLoginScreen } from './components/PinLoginScreen';
 import { MainLayout } from './components/MainLayout';
 import { PosScreen } from './screens/PosScreen';
+import { InvoicesScreen } from './screens/InvoicesScreen';
 import { InventoryScreen } from './screens/InventoryScreen';
 import { CustomersScreen } from './screens/CustomersScreen';
 import { SuppliersScreen } from './screens/SuppliersScreen';
@@ -24,6 +25,8 @@ export const App: React.FC = () => {
     switch (activeTab) {
       case 'pos':
         return <PosScreen />;
+      case 'invoices':
+        return <InvoicesScreen />;
       case 'inventory':
         return <InventoryScreen />;
       case 'customers':

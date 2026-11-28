@@ -69,7 +69,7 @@ export const PosScreen: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [lastInvoice, setLastInvoice] = useState<InvoiceWithItems | null>(null);
-  const [printAfterSale, setPrintAfterSale] = useState(true);
+  const [printAfterSale, setPrintAfterSale] = useState(false);
 
   // Free-form service modal state
   const [customServiceName, setCustomServiceName] = useState('');
@@ -291,7 +291,7 @@ export const PosScreen: React.FC = () => {
       setNotes('');
       setPaymentMethod('cash');
       await Promise.all([loadData(), refreshLowStock()]);
-      showToast(`تم إصدار الفاتورة ${created.invoice_number} بنجاح`, 'success');
+      showToast(`تم حفظ الفاتورة ${created.invoice_number} في سجل الفواتير`, 'success');
 
       if (printAfterSale) {
         const html = buildThermalInvoiceHtml(created, settings);

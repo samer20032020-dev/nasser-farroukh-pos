@@ -4,6 +4,7 @@ import {
   Clock,
   CloudDownload,
   FileSpreadsheet,
+  FileText,
   KeyRound,
   LogOut,
   Moon,
@@ -70,6 +71,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     visible: boolean;
   }> = [
     { id: 'pos', label: 'نقطة البيع', icon: ShoppingCart, visible: perms?.pos ?? true },
+    { id: 'invoices', label: 'سجل الفواتير', icon: FileText, visible: perms?.pos ?? true },
     { id: 'inventory', label: 'المخزون والقطع', icon: Package, visible: perms?.inventory ?? true },
     { id: 'customers', label: 'العملاء والورش', icon: Users, visible: perms?.customers ?? true },
     { id: 'suppliers', label: 'الموردين', icon: Truck, visible: perms?.suppliers ?? true },
