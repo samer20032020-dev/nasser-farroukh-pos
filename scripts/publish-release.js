@@ -133,8 +133,10 @@ async function main() {
   const repo = pkg.build?.publish?.repo || 'nasser-farroukh-pos';
   const releaseDir = path.join(projectRoot, 'release-out');
 
-  console.log(`Building & packing v${version}...`);
-  execSync('npm run build', { stdio: 'inherit', cwd: projectRoot });
+  if (process.env.SKIP_BUILD !== '1') {
+    console.log(`Building & packing v${version}...`);
+    execSync('npm run build', { stdio: 'inherit', cwd: projectRoot });
+  }
   const tpkg = packAppBundle(projectRoot, path.join(releaseDir, 'nasserfarroukh-update.tpkg'));
   console.log(`Packed ${path.basename(tpkg.outFile)} (${(tpkg.sizeBytes / 1024).toFixed(1)} KB)`);
 
