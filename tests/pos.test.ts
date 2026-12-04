@@ -28,6 +28,7 @@ import {
 import { formatUserError, isPrintCanceledMessage } from '../src/shared/errorFormat';
 import { decryptSyncPayload, encryptSyncPayload } from '../src/shared/syncCrypto';
 import { buildManagerSnapshot } from '../src/main/services/managerSyncService';
+import { LocalPortalService, exportStandaloneManagerHtml } from '../src/main/services/localPortalService';
 
 async function runTests(): Promise<void> {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-pos-test-'));
@@ -430,6 +431,34 @@ async function runTests(): Promise<void> {
     assert.equal(decryptedBrowser.parts[0].quantity, 6);
     assert.equal(decryptedBrowser.invoices[0].invoice_number, snapshot.invoices[0].invoice_number);
     console.log('✓ Manager Sync snapshot & AES-256-GCM WebCrypto interoperability test passed');
+
+    // 11. Zero-token Local Portal Server & Standalone WhatsApp HTML Export test
+    const htmlExportPath = path.join(tempDir, 'manager-standalone.html');
+    exportStandaloneManagerHtml(db, '1.1.3', htmlExportPath);
+    assert.equal(fs.existsSync(htmlExportPath), true);
+    const exportedHtml = fs.readFileSync(htmlExportPath, 'utf8');
+    assert.ok(exportedHtml.includes('window.__NF_EMBEDDED_SNAPSHOT__'));
+    assert.ok(exportedHtml.includes('فلتر هواء اختباري'));
+
+    const portalSrv = new LocalPortalService(db, '1.1.3');
+    const portalInfo = await portalSrv.start();
+    assert.equal(portalInfo.running, true);
+    assert.ok(portalInfo.port && portalInfo.port > 0);
+    try {
+      const apiRes = await fetch(`http://127.0.0.1:${portalInfo.port}/api/snapshot`);
+      assert.equal(apiRes.status, 200);
+      const apiJson = (await apiRes.json()) as { parts: Array<{ name: string }> };
+      assert.equal(apiJson.parts.length, 1);
+      assert.equal(apiJson.parts[0].name, 'فلتر هواء اختباري');
+
+      const htmlRes = await fetch(`http://127.0.0.1:${portalInfo.port}/`);
+      assert.equal(htmlRes.status, 200);
+      const htmlText = await htmlRes.text();
+      assert.ok(htmlText.includes('window.__NF_LOCAL_MODE__=true'));
+    } finally {
+      await portalSrv.stop();
+    }
+    console.log('✓ Local Wi-Fi Portal & standalone HTML WhatsApp export test passed');
   } finally {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });

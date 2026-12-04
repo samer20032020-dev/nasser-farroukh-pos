@@ -358,6 +358,13 @@ export interface ManagerSyncStatus {
   syncing: boolean;
 }
 
+export interface LocalPortalStatus {
+  running: boolean;
+  port: number | null;
+  url: string;
+  urls: string[];
+}
+
 export interface EncryptedSyncEnvelope {
   v: 1;
   alg: 'PBKDF2-SHA256/AES-256-GCM';

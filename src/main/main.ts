@@ -11,6 +11,7 @@ import * as posService from './services/posService';
 import * as inventoryService from './services/inventoryService';
 import * as financeService from './services/financeService';
 import * as bundleUpdater from './services/bundleUpdater';
+import { LocalPortalService, exportStandaloneManagerHtml } from './services/localPortalService';
 import { ManagerSyncService } from './services/managerSyncService';
 import { ManagerSyncStatus, StoreSettings, UpdateProgressEvent } from '../shared/types';
 import { toLocalDateString } from '../shared/dateUtils';
@@ -19,6 +20,7 @@ let mainWindow: BrowserWindow | null = null;
 let db: DatabaseManager;
 let backupService: BackupService;
 let managerSyncService: ManagerSyncService;
+let localPortalService: LocalPortalService;
 let stagedInstallerPath: string | null = null;
 let stagedUpdateKind: 'tpkg' | 'exe' | null = null;
 
@@ -498,7 +500,28 @@ function registerIpcHandlers(): void {
   ipcMain.handle('sync:status', () => managerSyncService.getStatus());
   ipcMain.handle('sync:setup', (_e, input) => managerSyncService.setupAndBind(input));
   ipcMain.handle('sync:trigger-now', (_e, silent = false) => managerSyncService.syncNow({ silent }));
+  ipcMain.handle('sync:resume', (_e, actorName?: string) => managerSyncService.resumeSync(actorName));
   ipcMain.handle('sync:disable', (_e, actorName?: string) => managerSyncService.disableSync(actorName));
+
+  // Local Wi-Fi Direct Portal & Zero-Token WhatsApp HTML Export
+  ipcMain.handle('local-portal:status', () => localPortalService.getStatus());
+  ipcMain.handle('local-portal:start', () => localPortalService.start());
+  ipcMain.handle('local-portal:stop', () => localPortalService.stop());
+  ipcMain.handle('local-portal:export-html', async () => {
+    const defaultName = `متابعة-ناصر-فروخ-${toLocalDateString(new Date())}.html`;
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      title: 'حفظ ملف متابعة المدير لإرساله عبر واتساب',
+      defaultPath: path.join(app.getPath('desktop'), defaultName),
+      filters: [{ name: 'ملف متابعة تفاعلي (HTML)', extensions: ['html'] }],
+    });
+    restoreFocus();
+    if (result.canceled || !result.filePath) {
+      return { canceled: true };
+    }
+    const filePath = exportStandaloneManagerHtml(db, app.getVersion(), result.filePath);
+    shell.showItemInFolder(filePath);
+    return { canceled: false, filePath };
+  });
 }
 
 async function startApp(): Promise<void> {
@@ -518,6 +541,7 @@ async function startApp(): Promise<void> {
       mainWindow.webContents.send('sync:status-changed', status);
     }
   });
+  localPortalService = new LocalPortalService(db, app.getVersion());
   db.onDataMutated = () => {
     managerSyncService.notifyLocalMutation();
   };
@@ -540,6 +564,7 @@ if (!gotSingleInstanceLock) {
   });
 
   app.on('window-all-closed', () => {
+    if (localPortalService) void localPortalService.stop();
     if (managerSyncService) managerSyncService.stopScheduler();
     if (backupService) backupService.stopScheduler();
     if (db) db.close();

@@ -423,6 +423,18 @@ export class ManagerSyncService {
     return status;
   }
 
+  public async resumeSync(actorName = 'النظام'): Promise<ManagerSyncStatus> {
+    const token = trySafeDecryptSecret(this.db.getSetting(KEY_TOKEN));
+    if (!token) {
+      throw new Error('لم يتم ربط السحابة بعد — افتح خيارات الربط السحابي لإدخال التوكن لمرة واحدة');
+    }
+    this.db.setSetting(KEY_ENABLED, 'true', false);
+    this.db.setSetting(KEY_LAST_ERROR, '', false);
+    this.db.logAudit(actorName, 'enable_manager_sync', 'settings', 'manager_sync', 'إعادة تشغيل مزامنة هاتف المدير');
+    this.db.save();
+    return this.syncNow({ silent: false, forceCreateIfMissing: true });
+  }
+
   public async syncNow(options: {
     silent?: boolean;
     forceCreateIfMissing?: boolean;

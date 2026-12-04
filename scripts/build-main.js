@@ -2,6 +2,22 @@ const esbuild = require('esbuild');
 const path = require('node:path');
 const fs = require('node:fs');
 
+function copyDirRecursive(srcDir, destDir) {
+  if (!fs.existsSync(srcDir)) return;
+  if (!fs.existsSync(destDir)) {
+    fs.mkdirSync(destDir, { recursive: true });
+  }
+  for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursive(srcPath, destPath);
+    } else if (entry.isFile()) {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
 async function buildMain() {
   const outDir = path.resolve(__dirname, '..', 'dist-electron', 'main');
   if (!fs.existsSync(outDir)) {
@@ -36,6 +52,10 @@ async function buildMain() {
       outfile: path.join(outDir, 'preload.js'),
     }),
   ]);
+
+  const docsDir = path.resolve(__dirname, '..', 'docs');
+  const portalOutDir = path.resolve(__dirname, '..', 'dist', 'portal');
+  copyDirRecursive(docsDir, portalOutDir);
 
   console.log('Built dist-electron/main bundles successfully.');
 }

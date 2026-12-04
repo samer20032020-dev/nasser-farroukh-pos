@@ -20,11 +20,12 @@
     deferredInstallPrompt: null,
   };
 
-  if ('serviceWorker' in navigator) {
+  if (!window.__NF_EMBEDDED_SNAPSHOT__ && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(function () {});
   }
 
   window.addEventListener('beforeinstallprompt', function (e) {
+    if (window.__NF_EMBEDDED_SNAPSHOT__) return;
     e.preventDefault();
     state.deferredInstallPrompt = e;
     render();
@@ -76,6 +77,15 @@
   }
 
   function loadInitialConfig() {
+    if (window.__NF_EMBEDDED_SNAPSHOT__) {
+      state.snapshot = window.__NF_EMBEDDED_SNAPSHOT__;
+      state.cfg = { embedded: true };
+      return;
+    }
+    if (window.__NF_LOCAL_MODE__) {
+      state.cfg = { localMode: true };
+      return;
+    }
     let saved = null;
     try {
       saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null');
@@ -133,6 +143,27 @@
   async function syncFromCloud(manual) {
     const btn = document.getElementById('refreshBtn');
     const metaEl = document.getElementById('syncMetaEl');
+    if (window.__NF_EMBEDDED_SNAPSHOT__) {
+      if (btn) btn.classList.add('hidden');
+      updateHeaderMeta('نسخة تقارير محفوظة • ' + fmtTime(state.snapshot.syncedAt));
+      return;
+    }
+    if (window.__NF_LOCAL_MODE__) {
+      if (btn) btn.disabled = true;
+      if (metaEl && manual) metaEl.textContent = 'جاري التحديث المباشر من المحل...';
+      try {
+        const res = await fetch('./api/snapshot', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        state.snapshot = await res.json();
+        render();
+        updateHeaderMeta('متصل مباشرة بالمحل • ' + fmtTime(state.snapshot.syncedAt));
+      } catch {
+        updateHeaderMeta('تعذر الوصول لجهاز المحل — تأكد من الاتصال بنفس الشبكة');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return;
+    }
     if (!state.cfg || !state.cfg.gistId || !state.cfg.passphrase) {
       render();
       return;
@@ -442,7 +473,7 @@
     const nav = document.getElementById('bottomNav');
     if (!main || !nav) return;
 
-    if (!state.cfg || !state.cfg.gistId || !state.cfg.passphrase) {
+    if (!window.__NF_EMBEDDED_SNAPSHOT__ && !window.__NF_LOCAL_MODE__ && (!state.cfg || !state.cfg.gistId || !state.cfg.passphrase)) {
       nav.classList.add('hidden');
       main.innerHTML = renderSetupScreen();
       const form = document.getElementById('pairForm');
