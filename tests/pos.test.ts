@@ -547,6 +547,93 @@ async function runTests(): Promise<void> {
     );
     assert.equal(emp3.pin, '7788');
     console.log('✓ Edit & delete user (with invoice history preservation) tests passed');
+
+    // 13. Partial invoice item return test (stock, totals, cash, and full transition)
+    const partA = inventoryService.savePart(
+      db,
+      {
+        name: 'بواجي إيريديوم',
+        oem_number: 'OEM-RET-A',
+        retail_price: 25,
+        wholesale_price: 20,
+        cost_price: 15,
+        quantity: 10,
+        min_stock: 2,
+      },
+      syncAdmin.name
+    );
+    const partB = inventoryService.savePart(
+      db,
+      {
+        name: 'فلتر زيت أصلي',
+        oem_number: 'OEM-RET-B',
+        retail_price: 10,
+        wholesale_price: 8,
+        cost_price: 5,
+        quantity: 10,
+        min_stock: 2,
+      },
+      syncAdmin.name
+    );
+    const multiInv = posService.createInvoice(db, {
+      customerId: null,
+      userId: syncAdmin.id,
+      userName: syncAdmin.name,
+      priceTier: 'retail',
+      items: [
+        {
+          partId: partA.id,
+          partName: partA.name,
+          barcode: partA.barcode,
+          oemNumber: partA.oem_number,
+          carInfo: '',
+          unit: 'قطعة',
+          quantity: 2,
+          unitPrice: 25,
+          discountAmount: 0,
+          isUnlimited: false,
+        },
+        {
+          partId: partB.id,
+          partName: partB.name,
+          barcode: partB.barcode,
+          oemNumber: partB.oem_number,
+          carInfo: '',
+          unit: 'قطعة',
+          quantity: 1,
+          unitPrice: 10,
+          discountAmount: 0,
+          isUnlimited: false,
+        },
+      ],
+      paymentMethod: 'cash',
+      cashPaid: 60,
+    });
+
+    // Return 1 out of 2 of partA
+    const afterPartial = posService.returnInvoiceItem(
+      db,
+      multiInv.id,
+      multiInv.items[0].id,
+      1,
+      syncAdmin.name,
+      'غير مطابق'
+    );
+    assert.equal(afterPartial.status, 'partial_return');
+    assert.equal(afterPartial.total_amount, 35);
+    assert.equal(afterPartial.cash_paid, 35);
+    assert.equal(afterPartial.items[0].returned_quantity, 1);
+    const partAAfter = inventoryService.listParts(db).find((p) => p.id === partA.id)!;
+    assert.equal(partAAfter.quantity, 9);
+
+    // Return remaining 1 of partA and 1 of partB -> should automatically mark full invoice 'returned'
+    posService.returnInvoiceItem(db, multiInv.id, multiInv.items[0].id, 1, syncAdmin.name);
+    const afterAll = posService.returnInvoiceItem(db, multiInv.id, multiInv.items[1].id, 1, syncAdmin.name);
+    assert.equal(afterAll.status, 'returned');
+    assert.equal(afterAll.total_amount, 0);
+    assert.equal(inventoryService.listParts(db).find((p) => p.id === partA.id)!.quantity, 10);
+    assert.equal(inventoryService.listParts(db).find((p) => p.id === partB.id)!.quantity, 10);
+    console.log('✓ Partial invoice item return & accounting tests passed');
   } finally {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });

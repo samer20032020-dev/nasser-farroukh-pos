@@ -431,6 +431,180 @@ export function returnInvoice(
   });
 }
 
+export function returnInvoiceItem(
+  db: DatabaseManager,
+  invoiceId: number,
+  itemId: number,
+  returnQty: number,
+  userName: string,
+  reason = 'إرجاع جزئي لصنف'
+): InvoiceWithItems {
+  const settings = db.getAllSettings();
+  const decimals = settings.decimals;
+
+  return db.transaction(() => {
+    const invoice = db.queryOne<Invoice>('SELECT * FROM invoices WHERE id = ?', [invoiceId]);
+    if (!invoice) throw new Error('الفاتورة غير موجودة');
+    if (invoice.status === 'returned') throw new Error('تم إرجاع هذه الفاتورة بالكامل مسبقاً');
+
+    const item = db.queryOne<InvoiceItem>(
+      'SELECT * FROM invoice_items WHERE id = ? AND invoice_id = ?',
+      [itemId, invoiceId]
+    );
+    if (!item) throw new Error('الصنف غير موجود في هذه الفاتورة');
+
+    const remainingQty = roundCurrency(item.quantity - item.returned_quantity, 4);
+    const qtyToReturn = roundCurrency(Number(returnQty) || 0, 4);
+    if (qtyToReturn <= 0 || qtyToReturn > remainingQty) {
+      throw new Error(`الكمية المتاحة للإرجاع من هذا الصنف هي ${remainingQty} فقط`);
+    }
+
+    // 1. Restore stock for physical parts
+    if (item.part_id && !item.is_unlimited) {
+      db.run('UPDATE parts SET quantity = quantity + ?, updated_at = ? WHERE id = ?', [
+        qtyToReturn,
+        nowUtcIso(),
+        item.part_id,
+      ]);
+    }
+
+    // 2. Mark returned quantity on the invoice item
+    const newReturnedQty = roundCurrency(item.returned_quantity + qtyToReturn, 4);
+    db.run('UPDATE invoice_items SET returned_quantity = ? WHERE id = ?', [newReturnedQty, item.id]);
+
+    // 3. Check if all items in this invoice are now completely returned
+    const updatedItems = db.queryAll<InvoiceItem>('SELECT * FROM invoice_items WHERE invoice_id = ?', [invoiceId]);
+    const allReturned = updatedItems.every((it) => it.returned_quantity >= it.quantity - 0.0001);
+
+    if (allReturned) {
+      if (invoice.customer_id && invoice.remaining_amount > 0) {
+        db.run('UPDATE customers SET balance = MAX(0, balance - ?) WHERE id = ?', [
+          roundCurrency(invoice.remaining_amount, decimals),
+          invoice.customer_id,
+        ]);
+      }
+      const updatedNotes = [invoice.notes, `مرتجع كامل (${userName}): ${item.part_name} × ${qtyToReturn}`]
+        .filter(Boolean)
+        .join(' | ');
+      db.run(
+        `UPDATE invoices SET status = 'returned', total_amount = 0, total_cost = 0, net_profit = 0,
+         paid_amount = 0, remaining_amount = 0, cash_paid = 0, card_paid = 0, cliq_paid = 0, credit_amount = 0,
+         notes = ? WHERE id = ?`,
+        [updatedNotes, invoiceId]
+      );
+      db.logAudit(
+        userName,
+        'partial_return_item',
+        'invoice',
+        invoice.invoice_number,
+        `إرجاع آخر صنف (${item.part_name} × ${qtyToReturn}) واكتمال إرجاع الفاتورة`
+      );
+      return getInvoiceDetails(db, invoiceId)!;
+    }
+
+    // 4. Calculate proportional refund accounting for any invoice-level discount
+    const lineUnitNet = item.quantity > 0 ? item.total_price / item.quantity : 0;
+    const rawLineRefund = lineUnitNet * qtyToReturn;
+    const invoiceDiscountFactor =
+      invoice.subtotal > 0 ? Math.max(0, invoice.subtotal - invoice.discount_amount) / invoice.subtotal : 1;
+    const refundAmount = Math.min(
+      invoice.total_amount,
+      roundCurrency(rawLineRefund * invoiceDiscountFactor, decimals)
+    );
+    const costPerUnit = item.quantity > 0 ? item.total_cost / item.quantity : item.cost_price;
+    const costRefund = Math.min(invoice.total_cost, roundCurrency(costPerUnit * qtyToReturn, decimals));
+
+    const newTotalAmount = Math.max(0, roundCurrency(invoice.total_amount - refundAmount, decimals));
+    const newTotalCost = Math.max(0, roundCurrency(invoice.total_cost - costRefund, decimals));
+    const newNetProfit = roundCurrency(newTotalAmount - newTotalCost, decimals);
+
+    // 5. Reduce credit/remaining balance first, then cash, then CliQ, then card
+    let leftToDeduct = refundAmount;
+    let newRemaining = invoice.remaining_amount;
+    let newCredit = invoice.credit_amount;
+    let newCash = invoice.cash_paid;
+    let newCliq = invoice.cliq_paid;
+    let newCard = invoice.card_paid;
+
+    const creditReduce = Math.min(leftToDeduct, newRemaining);
+    if (creditReduce > 0) {
+      newRemaining = roundCurrency(newRemaining - creditReduce, decimals);
+      newCredit = Math.max(0, roundCurrency(newCredit - creditReduce, decimals));
+      leftToDeduct = roundCurrency(leftToDeduct - creditReduce, decimals);
+      if (invoice.customer_id) {
+        db.run('UPDATE customers SET balance = MAX(0, balance - ?) WHERE id = ?', [
+          creditReduce,
+          invoice.customer_id,
+        ]);
+      }
+    }
+
+    const cashReduce = Math.min(leftToDeduct, newCash);
+    if (cashReduce > 0) {
+      newCash = roundCurrency(newCash - cashReduce, decimals);
+      leftToDeduct = roundCurrency(leftToDeduct - cashReduce, decimals);
+    }
+
+    const cliqReduce = Math.min(leftToDeduct, newCliq);
+    if (cliqReduce > 0) {
+      newCliq = roundCurrency(newCliq - cliqReduce, decimals);
+      leftToDeduct = roundCurrency(leftToDeduct - cliqReduce, decimals);
+    }
+
+    const cardReduce = Math.min(leftToDeduct, newCard);
+    if (cardReduce > 0) {
+      newCard = roundCurrency(newCard - cardReduce, decimals);
+    }
+
+    const newPaidAmount = roundCurrency(newCash + newCliq + newCard, decimals);
+    const updatedNotes = [
+      invoice.notes,
+      `مرتجع جزئي (${userName}): ${item.part_name} × ${qtyToReturn} (${reason})`,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
+    db.run(
+      `UPDATE invoices SET
+        status = 'partial_return',
+        total_amount = ?,
+        total_cost = ?,
+        net_profit = ?,
+        paid_amount = ?,
+        remaining_amount = ?,
+        cash_paid = ?,
+        card_paid = ?,
+        cliq_paid = ?,
+        credit_amount = ?,
+        notes = ?
+       WHERE id = ?`,
+      [
+        newTotalAmount,
+        newTotalCost,
+        newNetProfit,
+        newPaidAmount,
+        newRemaining,
+        newCash,
+        newCard,
+        newCliq,
+        newCredit,
+        updatedNotes,
+        invoiceId,
+      ]
+    );
+
+    db.logAudit(
+      userName,
+      'partial_return_item',
+      'invoice',
+      invoice.invoice_number,
+      `إرجاع جزئي: ${item.part_name} × ${qtyToReturn} بمبلغ ${refundAmount}`
+    );
+
+    return getInvoiceDetails(db, invoiceId)!;
+  });
+}
+
 export function getInvoices(db: DatabaseManager, filters: InvoiceFilterOptions = {}): Invoice[] {
   const conditions: string[] = [];
   const params: unknown[] = [];

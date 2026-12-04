@@ -194,6 +194,10 @@ export const InvoicesScreen: React.FC = () => {
                         <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-bold">
                           مسترجعة
                         </span>
+                      ) : inv.status === 'partial_return' ? (
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 font-bold">
+                          مرتجع جزئي
+                        </span>
                       ) : (
                         <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold">
                           مكتملة

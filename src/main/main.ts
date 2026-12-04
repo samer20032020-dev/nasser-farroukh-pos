@@ -238,6 +238,11 @@ function registerIpcHandlers(): void {
   ipcMain.handle('pos:return-invoice', (_e, invoiceId: number, userName: string, reason?: string) =>
     posService.returnInvoice(db, invoiceId, userName, reason)
   );
+  ipcMain.handle(
+    'pos:return-item',
+    (_e, invoiceId: number, itemId: number, returnQty: number, userName: string, reason?: string) =>
+      posService.returnInvoiceItem(db, invoiceId, itemId, returnQty, userName, reason)
+  );
   ipcMain.handle('pos:list-invoices', (_e, filters) => posService.getInvoices(db, filters));
   ipcMain.handle('pos:invoice-details', (_e, invoiceId: number) =>
     posService.getInvoiceDetails(db, invoiceId)
