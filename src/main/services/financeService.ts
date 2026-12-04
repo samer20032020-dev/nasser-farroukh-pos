@@ -112,7 +112,9 @@ export function listLoginUserNames(
 }
 
 export function listUsers(db: DatabaseManager): User[] {
-  const rows = db.queryAll<Record<string, unknown>>('SELECT * FROM users ORDER BY id ASC');
+  const rows = db.queryAll<Record<string, unknown>>(
+    'SELECT * FROM users WHERE is_active = 1 ORDER BY id ASC'
+  );
   return rows.map(parseUserRow);
 }
 
@@ -128,42 +130,117 @@ export function saveUser(
   },
   actorName: string
 ): User {
-  if (!input.name.trim()) throw new Error('اسم المستخدم مطلوب');
-  const cleanPass = input.pin.trim();
+  const cleanName = (input.name || '').trim();
+  const cleanPass = (input.pin || '').trim();
+  if (!cleanName) throw new Error('اسم المستخدم مطلوب');
   if (cleanPass.length < 4 || cleanPass.length > 32) {
     throw new Error('كلمة السر / رمز الدخول يجب أن يكون بين 4 و 32 خانة');
   }
 
   return db.transaction(() => {
     if (input.id) {
-      const dup = db.queryOne<{ id: number }>('SELECT id FROM users WHERE pin = ? AND id != ?', [
-        input.pin.trim(),
-        input.id,
-      ]);
-      if (dup) throw new Error('رمز PIN مستخدم لموظف آخر');
+      const existing = db.queryOne<Record<string, unknown>>('SELECT * FROM users WHERE id = ?', [input.id]);
+      if (!existing) throw new Error('المستخدم غير موجود');
+      if (existing.role === 'admin' && input.role !== 'admin') {
+        const admins = db.queryOne<{ cnt: number }>(
+          "SELECT COUNT(*) as cnt FROM users WHERE role = 'admin' AND is_active = 1"
+        );
+        if ((admins?.cnt ?? 0) <= 1) {
+          throw new Error('يجب أن يبقى مدير عام واحد على الأقل في النظام');
+        }
+      }
+      const dupPin = db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE pin = ? AND is_active = 1 AND id != ?',
+        [cleanPass, input.id]
+      );
+      if (dupPin) throw new Error('كلمة السر / رمز PIN مستخدم لحساب آخر');
+      const dupName = db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE LOWER(TRIM(name)) = LOWER(?) AND is_active = 1 AND id != ?',
+        [cleanName, input.id]
+      );
+      if (dupName) throw new Error('يوجد مستخدم آخر بنفس الاسم');
+
       db.run(
         'UPDATE users SET name = ?, pin = ?, role = ?, permissions = ?, is_active = ? WHERE id = ?',
         [
-          input.name.trim(),
-          input.pin.trim(),
+          cleanName,
+          cleanPass,
           input.role,
           JSON.stringify(input.permissions),
           input.is_active ?? 1,
           input.id,
         ]
       );
-      db.logAudit(actorName, 'update_user', 'user', input.id, `تعديل المستخدم: ${input.name}`);
+      db.logAudit(actorName, 'update_user', 'user', input.id, `تعديل المستخدم: ${cleanName}`);
       return parseUserRow(db.queryOne('SELECT * FROM users WHERE id = ?', [input.id])!);
     } else {
-      const dup = db.queryOne<{ id: number }>('SELECT id FROM users WHERE pin = ?', [input.pin.trim()]);
-      if (dup) throw new Error('رمز PIN مستخدم لموظف آخر');
+      const dupPin = db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE pin = ? AND is_active = 1',
+        [cleanPass]
+      );
+      if (dupPin) throw new Error('كلمة السر / رمز PIN مستخدم لحساب آخر');
+      const dupName = db.queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE LOWER(TRIM(name)) = LOWER(?) AND is_active = 1',
+        [cleanName]
+      );
+      if (dupName) throw new Error('يوجد مستخدم آخر بنفس الاسم');
       const res = db.run(
         'INSERT INTO users (name, pin, role, permissions, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)',
-        [input.name.trim(), input.pin.trim(), input.role, JSON.stringify(input.permissions), nowUtcIso()]
+        [cleanName, cleanPass, input.role, JSON.stringify(input.permissions), nowUtcIso()]
       );
-      db.logAudit(actorName, 'create_user', 'user', res.lastInsertRowid, `إضافة مستخدم: ${input.name}`);
+      db.logAudit(actorName, 'create_user', 'user', res.lastInsertRowid, `إضافة مستخدم: ${cleanName}`);
       return parseUserRow(db.queryOne('SELECT * FROM users WHERE id = ?', [res.lastInsertRowid])!);
     }
+  });
+}
+
+export function deleteUser(
+  db: DatabaseManager,
+  userId: number,
+  actorName: string,
+  currentUserId?: number
+): { deleted: boolean; archived: boolean } {
+  if (currentUserId && userId === currentUserId) {
+    throw new Error('لا يمكنك حذف الحساب الذي تستخدمه حالياً');
+  }
+  const target = db.queryOne<{ id: number; name: string; role: string }>(
+    'SELECT id, name, role FROM users WHERE id = ? AND is_active = 1',
+    [userId]
+  );
+  if (!target) {
+    throw new Error('المستخدم غير موجود');
+  }
+  if (target.role === 'admin') {
+    const admins = db.queryOne<{ cnt: number }>(
+      "SELECT COUNT(*) as cnt FROM users WHERE role = 'admin' AND is_active = 1"
+    );
+    if ((admins?.cnt ?? 0) <= 1) {
+      throw new Error('لا يمكن حذف المدير الوحيد المتبقي في النظام');
+    }
+  }
+
+  return db.transaction(() => {
+    const invRef = db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM invoices WHERE user_id = ?', [userId]);
+    const shiftRef = db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM shifts WHERE user_id = ?', [userId]);
+    const debtRef = db.queryOne<{ cnt: number }>(
+      'SELECT COUNT(*) as cnt FROM customer_debt_payments WHERE user_id = ?',
+      [userId]
+    );
+    const hasHistory =
+      (invRef?.cnt ?? 0) > 0 || (shiftRef?.cnt ?? 0) > 0 || (debtRef?.cnt ?? 0) > 0;
+
+    if (hasHistory) {
+      db.run('UPDATE users SET is_active = 0, pin = ? WHERE id = ?', [
+        `__deleted_${userId}_${Date.now()}`,
+        userId,
+      ]);
+      db.logAudit(actorName, 'delete_user', 'user', userId, `حذف وإلغاء تفعيل المستخدم: ${target.name}`);
+      return { deleted: true, archived: true };
+    }
+
+    db.run('DELETE FROM users WHERE id = ?', [userId]);
+    db.logAudit(actorName, 'delete_user', 'user', userId, `حذف المستخدم: ${target.name}`);
+    return { deleted: true, archived: false };
   });
 }
 

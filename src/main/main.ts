@@ -207,6 +207,9 @@ function registerIpcHandlers(): void {
   ipcMain.handle('users:save', (_e, input, actorName: string) =>
     financeService.saveUser(db, input, actorName)
   );
+  ipcMain.handle('users:delete', (_e, userId: number, actorName: string, currentUserId?: number) =>
+    financeService.deleteUser(db, userId, actorName, currentUserId)
+  );
   ipcMain.handle('shifts:active', () => financeService.getActiveShift(db));
   ipcMain.handle('shifts:list', () => financeService.listShifts(db));
   ipcMain.handle('shifts:open', (_e, userId: number, userName: string, openingCash: number) =>

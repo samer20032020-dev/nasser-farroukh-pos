@@ -9,6 +9,7 @@ import {
   HardDriveUpload,
   KeyRound,
   MessageCircle,
+  Pencil,
   Plus,
   QrCode,
   RefreshCw,
@@ -17,6 +18,7 @@ import {
   Settings as SettingsIcon,
   Shield,
   Smartphone,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -39,7 +41,7 @@ import { useUpdateStore } from '../store/useUpdateStore';
 import { useEscapeStack } from '../hooks/useEscapeStack';
 
 export const SettingsScreen: React.FC = () => {
-  const { settings, saveSettings, currentUser, setCurrentUser, appVersion, bootstrap } = useAppStore();
+  const { settings, saveSettings, currentUser, setCurrentUser, updateCurrentUserProfile, appVersion, bootstrap } = useAppStore();
   const { confirm } = useConfirmStore();
   const { showToast } = useToastStore();
   const [resetModalOpen, setResetModalOpen] = useState(false);
@@ -61,10 +63,14 @@ export const SettingsScreen: React.FC = () => {
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
-  // New user form
+  // New & edit user form state
   const [newUserName, setNewUserName] = useState('');
   const [newUserPin, setNewUserPin] = useState('');
   const [newUserRole, setNewUserRole] = useState<UserRole>('cashier');
+  const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [editUserName, setEditUserName] = useState('');
+  const [editUserPin, setEditUserPin] = useState('');
+  const [editUserRole, setEditUserRole] = useState<UserRole>('cashier');
 
   // Manager Phone Sync state
   const [syncStatus, setSyncStatus] = useState<ManagerSyncStatus | null>(null);
@@ -125,27 +131,36 @@ export const SettingsScreen: React.FC = () => {
     }
   };
 
-  const handleCreateUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentUser) return;
-    const isAdmin = newUserRole === 'admin';
-    const permissions: UserPermissions = {
+  const permissionsForRole = (role: UserRole): UserPermissions => {
+    const isAdmin = role === 'admin';
+    return {
       pos: true,
       inventory: true,
       customers: true,
-      suppliers: isAdmin || newUserRole === 'manager',
+      suppliers: isAdmin || role === 'manager',
       installments: true,
       expenses: true,
-      reports: isAdmin || newUserRole === 'manager',
-      cash_settlement: isAdmin || newUserRole === 'manager',
+      reports: isAdmin || role === 'manager',
+      cash_settlement: isAdmin || role === 'manager',
       settings: isAdmin,
       delete_records: isAdmin,
-      view_cost_profit: isAdmin || newUserRole === 'manager',
+      view_cost_profit: isAdmin || role === 'manager',
     };
+  };
+
+  const roleLabelAr = (role: UserRole): string => {
+    if (role === 'admin') return 'مدير';
+    if (role === 'manager') return 'مشرف';
+    return 'كاشير';
+  };
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser) return;
     try {
       await getPosApi().invoke(
         'users:save',
-        { name: newUserName, pin: newUserPin, role: newUserRole, permissions },
+        { name: newUserName, pin: newUserPin, role: newUserRole, permissions: permissionsForRole(newUserRole) },
         currentUser.name
       );
       setNewUserName('');
@@ -154,6 +169,55 @@ export const SettingsScreen: React.FC = () => {
       showToast('تمت إضافة الموظف بنجاح', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذر إضافة الموظف', 'error');
+    }
+  };
+
+  const handleSaveEditedUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !editingUserId) return;
+    try {
+      const updated = await getPosApi().invoke<User>(
+        'users:save',
+        {
+          id: editingUserId,
+          name: editUserName,
+          pin: editUserPin,
+          role: editUserRole,
+          permissions: permissionsForRole(editUserRole),
+        },
+        currentUser.name
+      );
+      if (updated.id === currentUser.id) {
+        updateCurrentUserProfile(updated);
+      }
+      setEditingUserId(null);
+      await loadAll();
+      showToast('تم تحديث بيانات المستخدم بنجاح', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر تعديل المستخدم', 'error');
+    }
+  };
+
+  const handleDeleteUser = async (u: User) => {
+    if (!currentUser) return;
+    if (u.id === currentUser.id) {
+      showToast('لا يمكنك حذف الحساب الذي تستخدمه حالياً', 'warning');
+      return;
+    }
+    const ok = await confirm({
+      title: 'حذف حساب مستخدم',
+      message: `هل أنت متأكد من حذف حساب "${u.name}" (${roleLabelAr(u.role)})؟\nلن يتمكن من تسجيل الدخول بعد الحذف، بينما تبقى جميع فواتيره وسجلاته السابقة محفوظة.`,
+      confirmText: 'نعم، حذف الحساب',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await getPosApi().invoke('users:delete', u.id, currentUser.name, currentUser.id);
+      if (editingUserId === u.id) setEditingUserId(null);
+      await loadAll();
+      showToast(`تم حذف حساب ${u.name} بنجاح`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذر حذف المستخدم', 'error');
     }
   };
 
@@ -766,12 +830,12 @@ export const SettingsScreen: React.FC = () => {
               placeholder="اسم الموظف"
               value={newUserName}
               onChange={(e) => setNewUserName(e.target.value)}
-              className="col-span-5 px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              className="col-span-4 px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
             />
             <input
               type="text"
               required
-              placeholder="كلمة السر / PIN"
+              placeholder="كلمة السر"
               value={newUserPin}
               onChange={(e) => setNewUserPin(e.target.value)}
               className="col-span-3 px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
@@ -779,7 +843,7 @@ export const SettingsScreen: React.FC = () => {
             <select
               value={newUserRole}
               onChange={(e) => setNewUserRole(e.target.value as UserRole)}
-              className="col-span-2 px-2 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              className="col-span-3 px-2 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
             >
               <option value="cashier">كاشير</option>
               <option value="manager">مشرف</option>
@@ -787,23 +851,100 @@ export const SettingsScreen: React.FC = () => {
             </select>
             <button
               type="submit"
-              className="col-span-2 rounded-xl bg-amber-500 text-slate-950 font-bold flex items-center justify-center"
+              title="إضافة مستخدم"
+              className="col-span-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold flex items-center justify-center"
             >
               <Plus className="w-4 h-4" />
             </button>
           </form>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {users.map((u) => (
-              <div key={u.id} className="py-2 flex items-center justify-between">
-                <div>
-                  <span className="font-bold">{u.name}</span>
-                  <span className="text-[11px] text-slate-400 mr-2">({u.role})</span>
+            {users.map((u) =>
+              editingUserId === u.id ? (
+                <form
+                  key={u.id}
+                  onSubmit={handleSaveEditedUser}
+                  className="py-2.5 space-y-2 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl px-2.5 my-1"
+                >
+                  <div className="grid grid-cols-12 gap-1.5">
+                    <input
+                      type="text"
+                      required
+                      value={editUserName}
+                      onChange={(e) => setEditUserName(e.target.value)}
+                      placeholder="الاسم"
+                      className="col-span-5 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={editUserPin}
+                      onChange={(e) => setEditUserPin(e.target.value)}
+                      placeholder="كلمة السر"
+                      className="col-span-4 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-num"
+                    />
+                    <select
+                      value={editUserRole}
+                      onChange={(e) => setEditUserRole(e.target.value as UserRole)}
+                      className="col-span-3 px-1.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    >
+                      <option value="cashier">كاشير</option>
+                      <option value="manager">مشرف</option>
+                      <option value="admin">مدير</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditingUserId(null)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold"
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1"
+                    >
+                      <Save className="w-3 h-3" />
+                      حفظ التعديل
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div key={u.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-bold">{u.name}</span>
+                    <span className="text-[11px] text-slate-400 mr-1.5">({roleLabelAr(u.role)})</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="font-mono-num px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
+                      {u.pin}
+                    </span>
+                    <button
+                      type="button"
+                      title="تعديل الاسم أو كلمة السر"
+                      onClick={() => {
+                        setEditingUserId(u.id);
+                        setEditUserName(u.name);
+                        setEditUserPin(u.pin);
+                        setEditUserRole(u.role);
+                      }}
+                      className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={u.id === currentUser?.id}
+                      title={u.id === currentUser?.id ? 'الحساب المستخدم حالياً' : 'حذف المستخدم'}
+                      onClick={() => void handleDeleteUser(u)}
+                      className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 disabled:opacity-35 disabled:cursor-not-allowed"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <span className="font-mono-num px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800">
-                  PIN: {u.pin}
-                </span>
-              </div>
-            ))}
+              )
+            )}
           </div>
         </div>
 

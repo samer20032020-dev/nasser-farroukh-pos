@@ -46,6 +46,7 @@ interface AppState {
   hasUnsavedWork: boolean;
 
   setCurrentUser: (user: User | null) => void;
+  updateCurrentUserProfile: (user: User) => void;
   setActiveTab: (tab: NavTab) => void;
   setNeedsSetup: (needs: boolean) => void;
   setHasUnsavedWork: (unsaved: boolean) => void;
@@ -95,6 +96,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     }
   },
+
+  updateCurrentUserProfile: (user) => set({ currentUser: user }),
 
   setActiveTab: (tab) => set({ activeTab: tab }),
 

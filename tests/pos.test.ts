@@ -459,6 +459,94 @@ async function runTests(): Promise<void> {
       await portalSrv.stop();
     }
     console.log('✓ Local Wi-Fi Portal & standalone HTML WhatsApp export test passed');
+
+    // 12. Edit & Delete User tests (including FK archival when user has invoices)
+    const emp1 = financeService.saveUser(
+      db,
+      {
+        name: 'أحمد كاشير',
+        pin: '4455',
+        role: 'cashier',
+        permissions: syncAdmin.permissions,
+      },
+      syncAdmin.name
+    );
+    const updatedEmp1 = financeService.saveUser(
+      db,
+      {
+        id: emp1.id,
+        name: 'أحمد المعدل',
+        pin: '4466',
+        role: 'manager',
+        permissions: syncAdmin.permissions,
+      },
+      syncAdmin.name
+    );
+    assert.equal(updatedEmp1.name, 'أحمد المعدل');
+    assert.equal(updatedEmp1.pin, '4466');
+    assert.equal(updatedEmp1.role, 'manager');
+    // Deleting current logged-in admin must throw
+    assert.throws(
+      () => financeService.deleteUser(db, syncAdmin.id, syncAdmin.name, syncAdmin.id),
+      /الحساب الذي تستخدمه حالياً/
+    );
+    // Deleting emp1 (no invoices yet) performs hard delete cleanly
+    const delRes1 = financeService.deleteUser(db, emp1.id, syncAdmin.name, syncAdmin.id);
+    assert.equal(delRes1.deleted, true);
+    assert.equal(delRes1.archived, false);
+    assert.equal(financeService.listUsers(db).some((u) => u.id === emp1.id), false);
+
+    // Deleting a user who already issued invoices archives cleanly without FK error & frees PIN
+    const emp2 = financeService.saveUser(
+      db,
+      {
+        name: 'خالد المبيعات',
+        pin: '7788',
+        role: 'cashier',
+        permissions: syncAdmin.permissions,
+      },
+      syncAdmin.name
+    );
+    posService.createInvoice(db, {
+      customerId: null,
+      userId: emp2.id,
+      userName: emp2.name,
+      priceTier: 'retail',
+      items: [
+        {
+          partId: null,
+          partName: 'خدمة سريعة',
+          barcode: '',
+          oemNumber: '',
+          carInfo: '',
+          unit: 'خدمة',
+          quantity: 1,
+          unitPrice: 10,
+          discountAmount: 0,
+          isUnlimited: true,
+        },
+      ],
+      paymentMethod: 'cash',
+      cashPaid: 10,
+    });
+    const delRes2 = financeService.deleteUser(db, emp2.id, syncAdmin.name, syncAdmin.id);
+    assert.equal(delRes2.deleted, true);
+    assert.equal(delRes2.archived, true);
+    assert.equal(financeService.loginWithPin(db, '7788'), null);
+    assert.equal(financeService.listUsers(db).some((u) => u.id === emp2.id), false);
+    // Freed PIN '7788' can now be reused for a new user
+    const emp3 = financeService.saveUser(
+      db,
+      {
+        name: 'موظف جديد',
+        pin: '7788',
+        role: 'cashier',
+        permissions: syncAdmin.permissions,
+      },
+      syncAdmin.name
+    );
+    assert.equal(emp3.pin, '7788');
+    console.log('✓ Edit & delete user (with invoice history preservation) tests passed');
   } finally {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
