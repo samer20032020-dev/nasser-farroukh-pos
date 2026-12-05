@@ -515,12 +515,12 @@ export const SettingsScreen: React.FC = () => {
 
             {updateStatus === 'up_to_date' && (
               <div className="p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 font-semibold">
-                البرنامج محدّث على آخر إصدار (v{appVersion}).
+                لا يوجد تحديث حالياً — أنت على آخر إصدار (v{appVersion}).
               </div>
             )}
 
             {updateStatus === 'error' && updateError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300">
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 font-semibold">
                 {updateError}
               </div>
             )}

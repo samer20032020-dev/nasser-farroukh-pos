@@ -137,26 +137,16 @@ export async function checkLatestGitHubRelease(
   } catch (err) {
     const statusErr = err as Error & { statusCode?: number };
     if (statusErr.statusCode === 404) {
-      try {
-        await fetchJson(`https://api.github.com/repos/${repo}`);
-        // Repository exists and is public, simply no GitHub Release published yet
-        return {
-          currentVersion,
-          latestVersion: currentVersion,
-          hasUpdate: false,
-        };
-      } catch {
-        return {
-          currentVersion,
-          hasUpdate: false,
-          error: `المستودع (${repo}) غير موجود على GitHub أو خاص، أو لم يُنشر أي إصدار (Release) بعد.`,
-        };
-      }
+      return {
+        currentVersion,
+        latestVersion: currentVersion,
+        hasUpdate: false,
+      };
     }
     return {
       currentVersion,
       hasUpdate: false,
-      error: err instanceof Error ? err.message : 'تعذر التحقق من التحديثات',
+      error: 'تعذر التحقق حالياً — تأكد من اتصال الإنترنت',
     };
   }
 }

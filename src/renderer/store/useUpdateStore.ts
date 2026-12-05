@@ -53,7 +53,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
 
         if (!info.hasUpdate || !info.latestVersion) {
           set({ status: 'up_to_date', progress: 0 });
-          if (!silent) showToast('أنت تستخدم أحدث إصدار من النظام', 'success');
+          if (!silent) showToast('لا يوجد تحديث حالياً', 'info');
           return;
         }
 
