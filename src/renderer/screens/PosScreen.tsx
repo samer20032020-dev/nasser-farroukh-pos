@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Banknote,
   Car,
@@ -55,6 +55,8 @@ export const PosScreen: React.FC = () => {
   const [parts, setParts] = useState<Part[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
+  const [showAllParts, setShowAllParts] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('الكل');
   const [priceTier, setPriceTier] = useState<'retail' | 'wholesale'>('retail');
 
@@ -204,7 +206,7 @@ export const PosScreen: React.FC = () => {
   };
 
   const filteredParts = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return parts.filter((p) => {
       if (selectedCategory !== 'الكل' && p.category !== selectedCategory) return false;
       if (!q) return true;
@@ -219,7 +221,15 @@ export const PosScreen: React.FC = () => {
         p.shelf_location.toLowerCase().includes(q)
       );
     });
-  }, [parts, search, selectedCategory]);
+  }, [parts, deferredSearch, selectedCategory]);
+
+  const POS_RENDER_CAP = 120;
+  const visibleParts = useMemo(() => {
+    if (showAllParts || filteredParts.length <= POS_RENDER_CAP) {
+      return filteredParts;
+    }
+    return filteredParts.slice(0, POS_RENDER_CAP);
+  }, [filteredParts, showAllParts]);
 
   const subtotal = useMemo(() => {
     return roundCurrency(
@@ -488,12 +498,13 @@ export const PosScreen: React.FC = () => {
 
         {/* Parts Grid */}
         <div className="flex-1 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 content-start pr-0.5">
-          {filteredParts.length === 0 ? (
+          {visibleParts.length === 0 ? (
             <div className="col-span-full bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center text-sm text-slate-500">
               لا توجد قطع مطابقة للبحث. يمكنك إضافة القطع من قسم "المخزون والقطع".
             </div>
           ) : (
-            filteredParts.map((part) => {
+            <>
+              {visibleParts.map((part) => {
               const displayPrice =
                 priceTier === 'wholesale' && part.wholesale_price > 0
                   ? part.wholesale_price
@@ -557,7 +568,22 @@ export const PosScreen: React.FC = () => {
                   </div>
                 </button>
               );
-            })
+            })}
+              {filteredParts.length > visibleParts.length && (
+                <div className="col-span-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/70 text-xs text-slate-500">
+                  <span>
+                    يتم عرض أول {visibleParts.length} قطعة من أصل {filteredParts.length} لتسريع الجهاز
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllParts(true)}
+                    className="font-bold text-amber-600 hover:underline"
+                  >
+                    عرض الكل
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -917,7 +943,7 @@ export const PosScreen: React.FC = () => {
 
       {/* Customer Purchased Parts History Modal */}
       {historyModalOpen && selectedCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
           <div className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
               <div>

@@ -61,6 +61,7 @@ async function createMainWindow(): Promise<void> {
     minWidth: 1024,
     minHeight: 700,
     show: false,
+    backgroundColor: '#020617',
     title: APP_CONFIG.defaultStoreName,
     ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
@@ -68,6 +69,8 @@ async function createMainWindow(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: false,
+      enableWebSQL: false,
+      webgl: false,
     },
   });
 

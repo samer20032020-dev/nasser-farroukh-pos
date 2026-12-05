@@ -128,11 +128,8 @@ export const PinLoginScreen: React.FC = () => {
 
   return (
     <div className="relative min-h-screen w-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-100 via-white to-slate-200 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4 select-none overflow-hidden">
-      {/* Soft ambient background glow */}
-      <div className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 w-[520px] h-[520px] rounded-full bg-amber-400/10 dark:bg-amber-500/10 blur-[110px]" />
-
       {/* Minimalist Centered Card */}
-      <div className="relative z-10 w-full max-w-[390px] rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] p-8">
+      <div className="relative z-10 w-full max-w-[390px] rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg p-8">
         {/* Clean Brand Header */}
         <div className="flex flex-col items-center text-center mb-6">
           <div className="w-20 h-20 rounded-2xl bg-slate-900 overflow-hidden shadow-lg border border-amber-500/30 mb-4">

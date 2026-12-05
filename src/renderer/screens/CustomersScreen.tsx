@@ -53,6 +53,7 @@ export const CustomersScreen: React.FC = () => {
 
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_CUSTOMER);
 
@@ -73,10 +74,15 @@ export const CustomersScreen: React.FC = () => {
   useEscapeStack('customer-statement-modal', statementData !== null, () => setStatementData(null));
   useEscapeStack('customer-pay-modal', payModalCustomer !== null, () => setPayModalCustomer(null));
 
-  const loadCustomers = useCallback(async () => {
-    const data = await getPosApi().invoke<Customer[]>('customers:list', search);
-    setCustomers(data);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 180);
+    return () => clearTimeout(t);
   }, [search]);
+
+  const loadCustomers = useCallback(async () => {
+    const data = await getPosApi().invoke<Customer[]>('customers:list', debouncedSearch);
+    setCustomers(data);
+  }, [debouncedSearch]);
 
   useEffect(() => {
     void loadCustomers();
@@ -349,7 +355,7 @@ export const CustomersScreen: React.FC = () => {
 
       {/* Add/Edit Customer & Vehicle Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
           <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-sm">
@@ -519,7 +525,7 @@ export const CustomersScreen: React.FC = () => {
 
       {/* Debt Payment Modal */}
       {payModalCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-sm">سند قبض ذمم — {payModalCustomer.name}</h3>
@@ -591,7 +597,7 @@ export const CustomersScreen: React.FC = () => {
 
       {/* Statement & Vehicle Parts History Modal */}
       {statementData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4">
           <div className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
               <div className="space-y-1">

@@ -58,7 +58,7 @@ export const HeaderStockBeacon: React.FC = () => {
             : 'bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
         }`}
       >
-        <Bell className={`w-5 h-5 ${count > 0 ? 'animate-pulse' : ''}`} />
+        <Bell className="w-5 h-5" />
         {count > 0 && (
           <span className="absolute -top-1.5 -left-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-bold font-mono-num flex items-center justify-center shadow">
             {count}

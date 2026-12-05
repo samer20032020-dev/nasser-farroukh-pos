@@ -1,19 +1,26 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { getPosApi } from '../shared/ipcClient';
 import { useAppStore } from './store/useAppStore';
 import { ConfirmDialogModal } from './components/ConfirmDialogModal';
 import { ToastContainer } from './components/ToastContainer';
 import { PinLoginScreen } from './components/PinLoginScreen';
 import { MainLayout } from './components/MainLayout';
-import { PosScreen } from './screens/PosScreen';
-import { InvoicesScreen } from './screens/InvoicesScreen';
-import { InventoryScreen } from './screens/InventoryScreen';
-import { CustomersScreen } from './screens/CustomersScreen';
-import { SuppliersScreen } from './screens/SuppliersScreen';
-import { ExpensesScreen } from './screens/ExpensesScreen';
-import { ReportsScreen } from './screens/ReportsScreen';
-import { DashboardScreen } from './screens/DashboardScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
+
+const PosScreen = lazy(() => import('./screens/PosScreen').then((m) => ({ default: m.PosScreen })));
+const InvoicesScreen = lazy(() => import('./screens/InvoicesScreen').then((m) => ({ default: m.InvoicesScreen })));
+const InventoryScreen = lazy(() => import('./screens/InventoryScreen').then((m) => ({ default: m.InventoryScreen })));
+const CustomersScreen = lazy(() => import('./screens/CustomersScreen').then((m) => ({ default: m.CustomersScreen })));
+const SuppliersScreen = lazy(() => import('./screens/SuppliersScreen').then((m) => ({ default: m.SuppliersScreen })));
+const ExpensesScreen = lazy(() => import('./screens/ExpensesScreen').then((m) => ({ default: m.ExpensesScreen })));
+const ReportsScreen = lazy(() => import('./screens/ReportsScreen').then((m) => ({ default: m.ReportsScreen })));
+const DashboardScreen = lazy(() => import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen })));
+const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
+
+const ScreenFallback: React.FC = () => (
+  <div className="h-full flex items-center justify-center text-slate-400 text-xs font-semibold">
+    جاري تحميل الشاشة...
+  </div>
+);
 
 export const App: React.FC = () => {
   const { isBootstrapped, currentUser, activeTab, bootstrap } = useAppStore();
@@ -68,7 +75,13 @@ export const App: React.FC = () => {
 
   return (
     <>
-      {!currentUser ? <PinLoginScreen /> : <MainLayout>{renderScreen()}</MainLayout>}
+      {!currentUser ? (
+        <PinLoginScreen />
+      ) : (
+        <MainLayout>
+          <Suspense fallback={<ScreenFallback />}>{renderScreen()}</Suspense>
+        </MainLayout>
+      )}
       <ConfirmDialogModal />
       <ToastContainer />
     </>

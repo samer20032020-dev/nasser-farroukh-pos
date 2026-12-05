@@ -96,7 +96,8 @@ export class DatabaseManager {
       fs.mkdirSync(dir, { recursive: true });
     }
 
-    if (fs.existsSync(this.dbPath)) {
+    const existed = fs.existsSync(this.dbPath);
+    if (existed) {
       const fileBuffer = fs.readFileSync(this.dbPath);
       this.db = new SQL.Database(new Uint8Array(fileBuffer));
     } else {
@@ -105,13 +106,16 @@ export class DatabaseManager {
 
     this.db.run('PRAGMA foreign_keys = ON;');
     this.db.run(SCHEMA_SQL);
-    this.ensureCustomerVehicleColumns();
-    this.seedDefaults();
-    this.reconcileUnlinkedCustomerDebts();
-    this.save();
+    const altered = this.ensureCustomerVehicleColumns();
+    const seeded = this.seedDefaults();
+    const reconciled = this.reconcileUnlinkedCustomerDebts();
+    if (!existed || altered || seeded || reconciled) {
+      this.save();
+    }
   }
 
-  private ensureCustomerVehicleColumns(): void {
+  private ensureCustomerVehicleColumns(): boolean {
+    let changed = false;
     const cols = this.queryAll<{ name: string }>('PRAGMA table_info(customers)').map((c) => c.name);
     const additions: Array<[string, string]> = [
       ['car_make', "TEXT NOT NULL DEFAULT ''"],
@@ -123,8 +127,10 @@ export class DatabaseManager {
     for (const [col, def] of additions) {
       if (!cols.includes(col)) {
         this.db.run(`ALTER TABLE customers ADD COLUMN ${col} ${def}`);
+        changed = true;
       }
     }
+    return changed;
   }
 
   public getRawDb(): SqlJsDatabase {
@@ -359,7 +365,8 @@ export class DatabaseManager {
    * - Recalculates each customer's balance from (unreturned/partial credit invoices - debt payments - installment down/paid if linked)
    *   Actually: balance is maintained transactionally, and if any credit invoice had no customer_id but matching name/phone we link it cleanly.
    */
-  public reconcileUnlinkedCustomerDebts(): void {
+  public reconcileUnlinkedCustomerDebts(): boolean {
+    let changed = false;
     const unlinked = this.queryAll<{ id: number; customer_name: string; remaining_amount: number }>(
       `SELECT id, customer_name, remaining_amount FROM invoices
        WHERE customer_id IS NULL AND remaining_amount > 0 AND status != 'returned'
@@ -372,6 +379,7 @@ export class DatabaseManager {
       );
       if (cust) {
         this.run('UPDATE invoices SET customer_id = ? WHERE id = ?', [cust.id, inv.id]);
+        changed = true;
       }
     }
 
@@ -398,17 +406,22 @@ export class DatabaseManager {
       void invSumRow;
       void retAdjustRow;
     }
+    return changed;
   }
 
-  private seedDefaults(): void {
+  private seedDefaults(): boolean {
+    let changed = false;
     const entries = Object.entries(DEFAULT_SETTINGS);
     for (const [k, v] of entries) {
       const existing = this.getSetting(k);
       if (existing === null) {
         this.setSetting(k, String(v), false);
+        changed = true;
       } else if (k === 'githubOwner' && existing === 'nasser-farroukh') {
         this.setSetting(k, String(v), false);
+        changed = true;
       }
     }
+    return changed;
   }
 }

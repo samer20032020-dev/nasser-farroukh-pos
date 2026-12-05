@@ -16,6 +16,7 @@ export const InvoicesScreen: React.FC = () => {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<number | null>(null);
 
@@ -24,20 +25,27 @@ export const InvoicesScreen: React.FC = () => {
     return getPresetRangeUtc(dateFilter);
   }, [dateFilter]);
 
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 180);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    void getPosApi()
+      .invoke<Customer[]>('customers:list')
+      .then(setCustomers)
+      .catch(() => {});
+  }, []);
+
   const loadData = useCallback(async () => {
-    const api = getPosApi();
-    const [invData, custData] = await Promise.all([
-      api.invoke<Invoice[]>('pos:list-invoices', {
-        postingStatus: 'all',
-        startIso: rangeBounds?.startIso,
-        endIso: rangeBounds?.endIso,
-        search,
-      }),
-      api.invoke<Customer[]>('customers:list'),
-    ]);
+    const invData = await getPosApi().invoke<Invoice[]>('pos:list-invoices', {
+      postingStatus: 'all',
+      startIso: rangeBounds?.startIso,
+      endIso: rangeBounds?.endIso,
+      search: debouncedSearch,
+    });
     setInvoices(invData);
-    setCustomers(custData);
-  }, [rangeBounds?.startIso, rangeBounds?.endIso, search]);
+  }, [rangeBounds?.startIso, rangeBounds?.endIso, debouncedSearch]);
 
   useEffect(() => {
     void loadData();
