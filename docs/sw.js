@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nf-manager-portal-v2';
+const CACHE_NAME = 'nf-manager-portal-v3';
 const ASSETS = [
   './',
   './index.html',

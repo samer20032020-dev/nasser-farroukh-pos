@@ -17,6 +17,8 @@
     invDateFilter: 'today',
     invoiceSearch: '',
     finSubTab: 'customers',
+    pairError: '',
+    loadError: '',
     deferredInstallPrompt: null,
   };
 
@@ -92,23 +94,67 @@
     } catch {
       saved = null;
     }
-    const hash = (window.location.hash || '').replace(/^#/, '');
-    if (hash) {
-      const params = new URLSearchParams(hash);
+    const applyHashParams = (rawHash) => {
+      const clean = (rawHash || '').replace(/^#/, '');
+      if (!clean) return false;
+      const params = new URLSearchParams(clean);
       const g = (params.get('g') || '').trim();
       const k = (params.get('k') || '').trim();
       if (g) {
         saved = { gistId: g, passphrase: k || (saved && saved.gistId === g ? saved.passphrase : '') };
         localStorage.setItem(CONFIG_KEY, JSON.stringify(saved));
+        return true;
+      }
+      return false;
+    };
+
+    const queryStr = (window.location.search || '').replace(/^\?/, '');
+    if (queryStr) applyHashParams(queryStr);
+    if (window.location.hash) applyHashParams(window.location.hash);
+
+    // Keep full #g=...&k=... in URL and dynamic manifest start_url so "Add to Home Screen" on iPhone/Android keeps pairing
+    if (saved && saved.gistId && saved.passphrase) {
+      const targetHash = '#g=' + encodeURIComponent(saved.gistId) + '&k=' + encodeURIComponent(saved.passphrase);
+      if (window.location.hash !== targetHash) {
         try {
-          history.replaceState(null, '', window.location.pathname + window.location.search);
+          history.replaceState(null, '', window.location.pathname + window.location.search + targetHash);
         } catch {}
       }
+      updateDynamicManifestStartUrl(window.location.href);
     }
+
     state.cfg = saved;
     try {
       const cached = localStorage.getItem(SNAPSHOT_KEY);
       if (cached) state.snapshot = JSON.parse(cached);
+    } catch {}
+  }
+
+  function updateDynamicManifestStartUrl(fullUrl) {
+    try {
+      const manifestLink = document.querySelector('link[rel="manifest"]');
+      if (!manifestLink || !fullUrl) return;
+      const baseOrigin = window.location.origin + window.location.pathname.replace(/[^/]*$/, '');
+      const dynamicManifest = {
+        name: 'متابعة محل ناصر فروخ - نسخة المدير',
+        short_name: 'ناصر فروخ',
+        description: 'بوابة المدير لمتابعة المخزون، المبيعات، الصندوق، وسجل حركات الموظفين عن بُعد',
+        start_url: fullUrl,
+        scope: './',
+        display: 'standalone',
+        dir: 'rtl',
+        lang: 'ar',
+        background_color: '#0F172A',
+        theme_color: '#0F172A',
+        icons: [
+          { src: baseOrigin + 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+          { src: baseOrigin + 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        ]
+      };
+      manifestLink.setAttribute(
+        'href',
+        'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(dynamicManifest))
+      );
     } catch {}
   }
 
@@ -204,6 +250,7 @@
       const envelope = JSON.parse(rawContent);
       const snapshot = await decryptEnvelope(envelope, state.cfg.passphrase);
       state.snapshot = snapshot;
+      state.loadError = '';
       localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
       if (newEtag) localStorage.setItem(ETAG_KEY, newEtag);
       render();
@@ -211,7 +258,9 @@
       if (state.snapshot) {
         updateHeaderMeta('عرض آخر نسخة محفوظة (' + timeAgoAr(state.snapshot.syncedAt) + ')');
       } else {
-        updateHeaderMeta('تعذر الاتصال أو فك التشفير — تأكد من الرابط أو الإنترنت');
+        state.loadError = 'تعذر الاتصال أو قراءة الرابط — تأكد من الإنترنت أو أعد مسح الـ QR';
+        updateHeaderMeta(state.loadError);
+        render();
       }
     } finally {
       if (btn) btn.disabled = false;
@@ -237,18 +286,43 @@
 
   function renderSetupScreen() {
     const gistId = (state.cfg && state.cfg.gistId) || '';
+    if (gistId && !(state.cfg && state.cfg.passphrase)) {
+      return (
+        '<div class="card setup-card">' +
+        '<h2 style="margin-top:0">إدخال كلمة سر المزامنة</h2>' +
+        '<p class="muted" style="line-height:1.7">أدخل كلمة سر تشفير المزامنة المحددة في <strong>إعدادات الكمبيوتر ← تطبيق متابعة المدير</strong> (وليس كلمة سر الكاشير):</p>' +
+        (state.pairError ? '<div style="margin:10px 0;padding:10px;border-radius:12px;background:rgba(225,29,72,0.12);color:#e11d48;font-size:12px;font-weight:700">' + esc(state.pairError) + '</div>' : '') +
+        '<form id="pairPassForm" style="display:flex;flex-direction:column;gap:10px;margin-top:12px">' +
+        '<input id="inpPassOnly" type="password" class="search-box mono" style="margin:0" placeholder="كلمة سر التشفير" required />' +
+        '<button type="submit" class="btn-primary">فتح متابعة المحل</button>' +
+        '</form></div>'
+      );
+    }
+
     return (
       '<div class="card setup-card">' +
-      '<h2 style="margin-top:0">ربط بوابة المدير</h2>' +
-      (gistId
-        ? '<p class="muted" style="line-height:1.7">أدخل كلمة سر فك التشفير المحددة في إعدادات برنامج الكمبيوتر لعرض بيانات المحل:</p>'
-        : '<p class="muted" style="line-height:1.7">افتح رابط المتابعة المرسل من كمبيوتر المحل أو امسح رمز QR من <strong>الإعدادات &gt; هاتف المدير</strong> لتفتح البيانات مباشرة.</p>') +
+      '<h2 style="margin-top:0">تفعيل متابعة المحل على هذا الهاتف</h2>' +
+      '<p class="muted" style="line-height:1.8">' +
+      'لا يستخدم هذا التطبيق اسم المستخدم أو كلمة سر الكاشير.<br/>' +
+      'لتفعيله مرة واحدة: <strong>امسح الـ QR Code</strong> بكاميرا الهاتف من الكمبيوتر (الإعدادات ← تطبيق متابعة المدير)، أو <strong>الصق رابط المتابعة</strong> المرسل لك في واتساب هنا:' +
+      '</p>' +
+      (state.pairError ? '<div style="margin:10px 0;padding:10px;border-radius:12px;background:rgba(225,29,72,0.12);color:#e11d48;font-size:12px;font-weight:700">' + esc(state.pairError) + '</div>' : '') +
       '<form id="pairForm" style="display:flex;flex-direction:column;gap:10px;margin-top:12px">' +
-      '<input id="inpGist" class="search-box mono" style="margin:0" placeholder="معرّف القناة (Gist ID)" value="' + esc(gistId) + '" required />' +
-      '<input id="inpPass" type="password" class="search-box mono" style="margin:0" placeholder="كلمة سر فك التشفير" required />' +
-      '<button type="submit" class="btn-primary">فتح متابعة المحل</button>' +
+      '<input id="inpLink" class="search-box mono" style="margin:0;font-size:12px" placeholder="https://samer20032020-dev.github.io/nasser-farroukh-pos/#g=..." required />' +
+      '<button type="submit" class="btn-primary">ربط وفتح المتابعة الآن</button>' +
       '</form></div>'
     );
+  }
+
+  function isIosSafariNotInstalled() {
+    try {
+      const ua = navigator.userAgent || '';
+      const isIos = /iPhone|iPad|iPod/i.test(ua);
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      return isIos && !isStandalone;
+    } catch {
+      return false;
+    }
   }
 
   function renderTodayTab(s) {
@@ -260,7 +334,9 @@
     return (
       (state.deferredInstallPrompt
         ? '<div class="install-banner"><span>ثبّت البوابة كتطبيق على شاشة هاتفك لفتحها بضغطة واحدة</span><button id="installBtn" class="chip active">تثبيت</button></div>'
-        : '') +
+        : isIosSafariNotInstalled()
+          ? '<div class="install-banner" style="flex-direction:column;align-items:stretch"><div><strong>لتثبيت التطبيق على الآيفون:</strong> اضغط زر المشاركة ↑ أسفل Safari ثم اختر <strong>«إضافة إلى الصفحة الرئيسية»</strong>. (وإن احتجت الرابط لاحقاً اضغط نسخ الرابط)</div><button id="copyPairingLinkBtn" class="chip active" style="align-self:flex-start">نسخ رابط المتابعة احتياطاً</button></div>'
+          : '') +
       '<div class="kpi-grid">' +
       '<div class="kpi"><div class="kpi-label">مبيعات اليوم (' + esc(d.invoicesCount) + ' فاتورة)</div><div class="kpi-val c-blue">' + fmtMoney(d.salesTotal) + '</div></div>' +
       '<div class="kpi"><div class="kpi-label">صافي أرباح اليوم</div><div class="kpi-val c-green">' + fmtMoney(d.netProfit) + '</div></div>' +
@@ -480,9 +556,39 @@
       if (form) {
         form.onsubmit = function (e) {
           e.preventDefault();
-          const g = document.getElementById('inpGist').value.trim();
-          const p = document.getElementById('inpPass').value.trim();
-          state.cfg = { gistId: g, passphrase: p };
+          const raw = (document.getElementById('inpLink').value || '').trim();
+          let g = '';
+          let k = '';
+          try {
+            const hashPart = raw.includes('#') ? raw.split('#')[1] : raw.includes('?') ? raw.split('?')[1] : raw;
+            const params = new URLSearchParams(hashPart);
+            g = (params.get('g') || '').trim();
+            k = (params.get('k') || '').trim();
+          } catch {}
+          if (!g || !k) {
+            state.pairError = 'الرجاء لصق رابط المتابعة الكامل المرسل من الكمبيوتر (أو مسح QR بالكاميرا)، وليس اسم المستخدم وكلمة سر الكاشير.';
+            render();
+            return;
+          }
+          state.pairError = '';
+          state.cfg = { gistId: g, passphrase: k };
+          localStorage.setItem(CONFIG_KEY, JSON.stringify(state.cfg));
+          const targetHash = '#g=' + encodeURIComponent(g) + '&k=' + encodeURIComponent(k);
+          try {
+            history.replaceState(null, '', window.location.pathname + window.location.search + targetHash);
+          } catch {}
+          updateDynamicManifestStartUrl(window.location.href);
+          syncFromCloud(true);
+        };
+      }
+      const passForm = document.getElementById('pairPassForm');
+      if (passForm) {
+        passForm.onsubmit = function (e) {
+          e.preventDefault();
+          const p = (document.getElementById('inpPassOnly').value || '').trim();
+          if (!p) return;
+          state.pairError = '';
+          state.cfg = { gistId: state.cfg.gistId, passphrase: p };
           localStorage.setItem(CONFIG_KEY, JSON.stringify(state.cfg));
           syncFromCloud(true);
         };
@@ -492,6 +598,23 @@
 
     if (!state.snapshot) {
       nav.classList.add('hidden');
+      if (state.loadError) {
+        main.innerHTML =
+          '<div class="card setup-card"><h3 style="margin-top:0">تعذر تحميل بيانات المحل</h3>' +
+          '<p class="muted">' + esc(state.loadError) + '</p>' +
+          '<div style="display:flex;gap:8px;margin-top:12px">' +
+          '<button id="retryLoadBtn" class="btn-primary" style="flex:1">إعادة المحاولة</button>' +
+          '<button id="resetPairBtn" class="chip" style="padding:12px">تغيير الرابط</button>' +
+          '</div></div>';
+        document.getElementById('retryLoadBtn').onclick = () => { state.loadError = ''; render(); syncFromCloud(true); };
+        document.getElementById('resetPairBtn').onclick = () => {
+          localStorage.removeItem(CONFIG_KEY);
+          state.cfg = null;
+          state.loadError = '';
+          render();
+        };
+        return;
+      }
       main.innerHTML = '<div class="card" style="text-align:center;padding:30px">جاري تحميل وفك تشفير بيانات المحل...</div>';
       return;
     }
@@ -509,6 +632,25 @@
   }
 
   function wireTabEvents() {
+    const copyPairingLinkBtn = document.getElementById('copyPairingLinkBtn');
+    if (copyPairingLinkBtn && state.cfg && state.cfg.gistId && state.cfg.passphrase) {
+      copyPairingLinkBtn.onclick = async () => {
+        const link =
+          window.location.origin +
+          window.location.pathname +
+          '#g=' +
+          encodeURIComponent(state.cfg.gistId) +
+          '&k=' +
+          encodeURIComponent(state.cfg.passphrase);
+        try {
+          await navigator.clipboard.writeText(link);
+          copyPairingLinkBtn.textContent = 'تم نسخ الرابط ✓';
+        } catch {
+          prompt('انسخ الرابط:', link);
+        }
+      };
+    }
+
     const installBtn = document.getElementById('installBtn');
     if (installBtn && state.deferredInstallPrompt) {
       installBtn.onclick = async () => {
