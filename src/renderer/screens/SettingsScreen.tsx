@@ -112,14 +112,14 @@ export const SettingsScreen: React.FC = () => {
   }, [loadAll]);
 
   useEffect(() => {
-    if (!syncStatus?.enabled || !syncStatus.portalUrl || !syncStatus.gistId) {
+    if (!syncStatus?.enabled || !syncStatus.portalUrl || (!syncStatus.channelId && !syncStatus.gistId)) {
       setSyncQrDataUrl('');
       return;
     }
     QRCode.toDataURL(syncStatus.portalUrl, { width: 160, margin: 1 })
       .then((url) => setSyncQrDataUrl(url))
       .catch(() => setSyncQrDataUrl(''));
-  }, [syncStatus?.enabled, syncStatus?.portalUrl, syncStatus?.gistId]);
+  }, [syncStatus?.enabled, syncStatus?.portalUrl, syncStatus?.channelId, syncStatus?.gistId]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -681,35 +681,29 @@ export const SettingsScreen: React.FC = () => {
                     إيقاف
                   </button>
                 </>
-              ) : syncStatus?.hasToken ? (
+              ) : (
                 <button
                   type="button"
                   disabled={syncBusy}
                   onClick={async () => {
                     setSyncBusy(true);
                     try {
-                      const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:resume', currentUser?.name);
+                      const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:enable-zero', {
+                        actorName: currentUser?.name,
+                      });
                       setSyncStatus(updated);
-                      showToast('تم تفعيل متابعة الهاتف بنجاح', 'success');
+                      setShowAdvancedCloud(false);
+                      showToast('تم تفعيل وربط هاتف المدير بنجاح — امسح الباركود الآن!', 'success');
                     } catch (err) {
-                      showToast(err instanceof Error ? err.message : 'تعذر تشغيل المزامنة', 'error');
+                      showToast(err instanceof Error ? err.message : 'تعذر ربط هاتف المدير — تأكد من اتصال الإنترنت', 'error');
                     } finally {
                       setSyncBusy(false);
                     }
                   }}
                   className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <Cloud className="w-4 h-4" />
-                  تشغيل متابعة الهاتف الآن
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowAdvancedCloud(true)}
-                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold flex items-center gap-1.5"
-                >
                   <QrCode className="w-4 h-4" />
-                  ربط هاتف المدير لأول مرة
+                  {syncBusy ? 'جاري التجهيز...' : 'ربط هاتف المدير بضغطة واحدة'}
                 </button>
               )}
             </div>

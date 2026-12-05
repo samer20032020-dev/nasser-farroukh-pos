@@ -5,6 +5,7 @@
   const SNAPSHOT_KEY = 'nf_manager_portal_snapshot_v1';
   const ETAG_KEY = 'nf_manager_portal_etag_v1';
   const SYNC_FILE = 'nasser-farroukh-pos.enc';
+  const RELAY_BASE = 'https://nasser-pos-sync.nasserfarroukh.workers.dev';
 
   let state = {
     tab: 'today',
@@ -98,8 +99,14 @@
       const clean = (rawHash || '').replace(/^#/, '');
       if (!clean) return false;
       const params = new URLSearchParams(clean);
+      const c = (params.get('c') || '').trim();
       const g = (params.get('g') || '').trim();
       const k = (params.get('k') || '').trim();
+      if (c) {
+        saved = { channelId: c, passphrase: k || (saved && saved.channelId === c ? saved.passphrase : '') };
+        localStorage.setItem(CONFIG_KEY, JSON.stringify(saved));
+        return true;
+      }
       if (g) {
         saved = { gistId: g, passphrase: k || (saved && saved.gistId === g ? saved.passphrase : '') };
         localStorage.setItem(CONFIG_KEY, JSON.stringify(saved));
@@ -112,9 +119,10 @@
     if (queryStr) applyHashParams(queryStr);
     if (window.location.hash) applyHashParams(window.location.hash);
 
-    // Keep full #g=...&k=... in URL and dynamic manifest start_url so "Add to Home Screen" on iPhone/Android keeps pairing
-    if (saved && saved.gistId && saved.passphrase) {
-      const targetHash = '#g=' + encodeURIComponent(saved.gistId) + '&k=' + encodeURIComponent(saved.passphrase);
+    // Keep full pairing hash in URL and dynamic manifest start_url so "Add to Home Screen" on iPhone/Android keeps pairing
+    if (saved && (saved.channelId || saved.gistId) && saved.passphrase) {
+      const idKey = saved.channelId ? 'c=' + encodeURIComponent(saved.channelId) : 'g=' + encodeURIComponent(saved.gistId);
+      const targetHash = '#' + idKey + '&k=' + encodeURIComponent(saved.passphrase);
       if (window.location.hash !== targetHash) {
         try {
           history.replaceState(null, '', window.location.pathname + window.location.search + targetHash);
@@ -210,7 +218,7 @@
       }
       return;
     }
-    if (!state.cfg || !state.cfg.gistId || !state.cfg.passphrase) {
+    if (!state.cfg || (!state.cfg.channelId && !state.cfg.gistId) || !state.cfg.passphrase) {
       render();
       return;
     }
@@ -218,36 +226,59 @@
     if (metaEl && manual) metaEl.textContent = 'جاري جلب أحدث بيانات المحل...';
 
     try {
-      const headers = { Accept: 'application/vnd.github+json' };
       const savedEtag = localStorage.getItem(ETAG_KEY);
-      if (savedEtag && state.snapshot) {
-        headers['If-None-Match'] = savedEtag;
-      }
+      let envelope = null;
+      let newEtag = '';
 
-      const res = await fetch('https://api.github.com/gists/' + encodeURIComponent(state.cfg.gistId), {
-        headers,
-        cache: 'no-store',
-      });
+      if (state.cfg.channelId) {
+        const headers = {};
+        if (savedEtag && state.snapshot) {
+          headers['If-None-Match'] = savedEtag;
+        }
+        const res = await fetch(RELAY_BASE + '/api/v1/channel/' + encodeURIComponent(state.cfg.channelId), {
+          headers,
+          cache: 'no-store',
+        });
+        if (res.status === 304 && state.snapshot) {
+          updateHeaderMeta('محدّث • آخر مزامنة ' + timeAgoAr(state.snapshot.syncedAt));
+          return;
+        }
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status);
+        }
+        newEtag = res.headers.get('etag') || '';
+        envelope = await res.json();
+      } else {
+        const headers = { Accept: 'application/vnd.github+json' };
+        if (savedEtag && state.snapshot) {
+          headers['If-None-Match'] = savedEtag;
+        }
 
-      if (res.status === 304 && state.snapshot) {
-        updateHeaderMeta('محدّث • آخر مزامنة ' + timeAgoAr(state.snapshot.syncedAt));
-        return;
-      }
-      if (!res.ok) {
-        throw new Error('HTTP ' + res.status);
-      }
+        const res = await fetch('https://api.github.com/gists/' + encodeURIComponent(state.cfg.gistId), {
+          headers,
+          cache: 'no-store',
+        });
 
-      const newEtag = res.headers.get('etag');
-      const gist = await res.json();
-      const fileObj = gist.files && gist.files[SYNC_FILE];
-      if (!fileObj) throw new Error('ملف البيانات غير موجود بعد');
+        if (res.status === 304 && state.snapshot) {
+          updateHeaderMeta('محدّث • آخر مزامنة ' + timeAgoAr(state.snapshot.syncedAt));
+          return;
+        }
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status);
+        }
 
-      let rawContent = fileObj.content;
-      if (fileObj.truncated && fileObj.raw_url) {
-        const rawRes = await fetch(fileObj.raw_url, { cache: 'no-store' });
-        rawContent = await rawRes.text();
+        newEtag = res.headers.get('etag') || '';
+        const gist = await res.json();
+        const fileObj = gist.files && gist.files[SYNC_FILE];
+        if (!fileObj) throw new Error('ملف البيانات غير موجود بعد');
+
+        let rawContent = fileObj.content;
+        if (fileObj.truncated && fileObj.raw_url) {
+          const rawRes = await fetch(fileObj.raw_url, { cache: 'no-store' });
+          rawContent = await rawRes.text();
+        }
+        envelope = JSON.parse(rawContent);
       }
-      const envelope = JSON.parse(rawContent);
       const snapshot = await decryptEnvelope(envelope, state.cfg.passphrase);
       state.snapshot = snapshot;
       state.loadError = '';
@@ -285,8 +316,8 @@
   }
 
   function renderSetupScreen() {
-    const gistId = (state.cfg && state.cfg.gistId) || '';
-    if (gistId && !(state.cfg && state.cfg.passphrase)) {
+    const existingId = (state.cfg && (state.cfg.channelId || state.cfg.gistId)) || '';
+    if (existingId && !(state.cfg && state.cfg.passphrase)) {
       return (
         '<div class="card setup-card">' +
         '<h2 style="margin-top:0">إدخال كلمة سر المزامنة</h2>' +
@@ -549,7 +580,7 @@
     const nav = document.getElementById('bottomNav');
     if (!main || !nav) return;
 
-    if (!window.__NF_EMBEDDED_SNAPSHOT__ && !window.__NF_LOCAL_MODE__ && (!state.cfg || !state.cfg.gistId || !state.cfg.passphrase)) {
+    if (!window.__NF_EMBEDDED_SNAPSHOT__ && !window.__NF_LOCAL_MODE__ && (!state.cfg || (!state.cfg.channelId && !state.cfg.gistId) || !state.cfg.passphrase)) {
       nav.classList.add('hidden');
       main.innerHTML = renderSetupScreen();
       const form = document.getElementById('pairForm');
@@ -557,23 +588,26 @@
         form.onsubmit = function (e) {
           e.preventDefault();
           const raw = (document.getElementById('inpLink').value || '').trim();
+          let c = '';
           let g = '';
           let k = '';
           try {
             const hashPart = raw.includes('#') ? raw.split('#')[1] : raw.includes('?') ? raw.split('?')[1] : raw;
             const params = new URLSearchParams(hashPart);
+            c = (params.get('c') || '').trim();
             g = (params.get('g') || '').trim();
             k = (params.get('k') || '').trim();
           } catch {}
-          if (!g || !k) {
+          if ((!c && !g) || !k) {
             state.pairError = 'الرجاء لصق رابط المتابعة الكامل المرسل من الكمبيوتر (أو مسح QR بالكاميرا)، وليس اسم المستخدم وكلمة سر الكاشير.';
             render();
             return;
           }
           state.pairError = '';
-          state.cfg = { gistId: g, passphrase: k };
+          state.cfg = c ? { channelId: c, passphrase: k } : { gistId: g, passphrase: k };
           localStorage.setItem(CONFIG_KEY, JSON.stringify(state.cfg));
-          const targetHash = '#g=' + encodeURIComponent(g) + '&k=' + encodeURIComponent(k);
+          const idKey = c ? 'c=' + encodeURIComponent(c) : 'g=' + encodeURIComponent(g);
+          const targetHash = '#' + idKey + '&k=' + encodeURIComponent(k);
           try {
             history.replaceState(null, '', window.location.pathname + window.location.search + targetHash);
           } catch {}
@@ -588,7 +622,7 @@
           const p = (document.getElementById('inpPassOnly').value || '').trim();
           if (!p) return;
           state.pairError = '';
-          state.cfg = { gistId: state.cfg.gistId, passphrase: p };
+          state.cfg = { ...state.cfg, passphrase: p };
           localStorage.setItem(CONFIG_KEY, JSON.stringify(state.cfg));
           syncFromCloud(true);
         };
@@ -633,13 +667,16 @@
 
   function wireTabEvents() {
     const copyPairingLinkBtn = document.getElementById('copyPairingLinkBtn');
-    if (copyPairingLinkBtn && state.cfg && state.cfg.gistId && state.cfg.passphrase) {
+    if (copyPairingLinkBtn && state.cfg && (state.cfg.channelId || state.cfg.gistId) && state.cfg.passphrase) {
       copyPairingLinkBtn.onclick = async () => {
+        const idKey = state.cfg.channelId
+          ? 'c=' + encodeURIComponent(state.cfg.channelId)
+          : 'g=' + encodeURIComponent(state.cfg.gistId);
         const link =
           window.location.origin +
           window.location.pathname +
-          '#g=' +
-          encodeURIComponent(state.cfg.gistId) +
+          '#' +
+          idKey +
           '&k=' +
           encodeURIComponent(state.cfg.passphrase);
         try {

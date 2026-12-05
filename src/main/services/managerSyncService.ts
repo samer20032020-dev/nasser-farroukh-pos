@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '../../shared/constants';
 import { getPresetRangeUtc, nowUtcIso, toLocalDateString } from '../../shared/dateUtils';
 import { formatUserError } from '../../shared/errorFormat';
 import { roundCurrency } from '../../shared/formatters';
@@ -15,6 +16,9 @@ import * as posService from './posService';
 const SYNC_FILENAME = 'nasser-farroukh-pos.enc';
 
 const KEY_ENABLED = 'managerSyncEnabled';
+const KEY_MODE = 'managerSyncMode';
+const KEY_CHANNEL_ID = 'managerSyncChannelId';
+const KEY_WRITE_SECRET = 'managerSyncWriteSecret';
 const KEY_TOKEN = 'managerSyncToken';
 const KEY_GIST_ID = 'managerSyncGistId';
 const KEY_PASSPHRASE = 'managerSyncPassphrase';
@@ -65,19 +69,20 @@ function trySafeDecryptSecret(stored: string | null): string {
 
 export function buildPortalUrl(
   db: DatabaseManager,
-  gistId: string,
+  id: string,
   passphrase: string,
   embedKeyInLink: boolean,
-  customPortalUrl: string
+  customPortalUrl: string,
+  mode: 'relay' | 'gist' = 'gist'
 ): string {
   const settings = db.getAllSettings();
   const base = (
     customPortalUrl.trim() ||
     `https://${settings.githubOwner}.github.io/${settings.githubRepo}/`
   ).replace(/#.*$/, '');
-  if (!gistId) return base;
+  if (!id) return base;
   const params = new URLSearchParams();
-  params.set('g', gistId);
+  params.set(mode === 'relay' ? 'c' : 'g', id);
   if (embedKeyInLink && passphrase) {
     params.set('k', passphrase);
   }
@@ -340,8 +345,12 @@ export class ManagerSyncService {
 
   public getStatus(): ManagerSyncStatus {
     const enabled = this.db.getSetting(KEY_ENABLED) === 'true';
+    const storedMode = this.db.getSetting(KEY_MODE);
     const token = trySafeDecryptSecret(this.db.getSetting(KEY_TOKEN));
     const gistId = (this.db.getSetting(KEY_GIST_ID) || '').trim();
+    const channelId = (this.db.getSetting(KEY_CHANNEL_ID) || '').trim();
+    const mode: 'relay' | 'gist' =
+      storedMode === 'gist' || (!storedMode && Boolean(token && gistId)) ? 'gist' : 'relay';
     const passphrase = (this.db.getSetting(KEY_PASSPHRASE) || '').trim();
     const embedRaw = this.db.getSetting(KEY_EMBED_KEY);
     const embedKeyInLink = embedRaw === null ? true : embedRaw === 'true';
@@ -350,19 +359,57 @@ export class ManagerSyncService {
     const lastSyncedAt = this.db.getSetting(KEY_LAST_SYNCED) || null;
     const lastError = this.db.getSetting(KEY_LAST_ERROR) || null;
 
+    const activeId = mode === 'relay' ? channelId : gistId;
     return {
       enabled,
-      hasToken: Boolean(token),
+      mode,
+      hasToken: mode === 'relay' ? Boolean(channelId) : Boolean(token),
+      channelId,
       gistId,
       passphrase,
       embedKeyInLink,
       customPortalUrl,
-      portalUrl: buildPortalUrl(this.db, gistId, passphrase, embedKeyInLink, customPortalUrl),
+      portalUrl: buildPortalUrl(this.db, activeId, passphrase, embedKeyInLink, customPortalUrl, mode),
       dirty,
       lastSyncedAt,
       lastError,
       syncing: this.isSyncingNow,
     };
+  }
+
+  public async enableRelaySync(input: {
+    passphrase?: string;
+    embedKeyInLink?: boolean;
+    actorName?: string;
+  } = {}): Promise<ManagerSyncStatus> {
+    const passphrase =
+      (input.passphrase || '').trim() ||
+      (this.db.getSetting(KEY_PASSPHRASE) || '').trim() ||
+      generateSyncPassphrase();
+    if (passphrase.length < 4) {
+      throw new Error('كلمة سر التشفير يجب أن تكون 4 خانات على الأقل');
+    }
+    const embedKeyInLink = input.embedKeyInLink !== undefined ? input.embedKeyInLink : true;
+
+    this.db.setSetting(KEY_MODE, 'relay', false);
+    this.db.setSetting(KEY_PASSPHRASE, passphrase, false);
+    this.db.setSetting(KEY_EMBED_KEY, embedKeyInLink ? 'true' : 'false', false);
+    this.db.setSetting(KEY_ENABLED, 'true', false);
+    this.db.setSetting(KEY_LAST_ERROR, '', false);
+    this.db.save();
+
+    const status = await this.syncNow({ silent: false, forceCreateIfMissing: true });
+    if (input.actorName) {
+      this.db.logAudit(
+        input.actorName,
+        'configure_manager_sync',
+        'settings',
+        'manager_sync',
+        'تفعيل ربط هاتف المدير التلقائي'
+      );
+      this.db.save();
+    }
+    return status;
   }
 
   public async setupAndBind(input: {
@@ -375,9 +422,6 @@ export class ManagerSyncService {
   }): Promise<ManagerSyncStatus> {
     const existingToken = trySafeDecryptSecret(this.db.getSetting(KEY_TOKEN));
     const cleanToken = (input.token || '').trim() || existingToken;
-    if (!cleanToken) {
-      throw new Error('يرجى إدخال رمز الربط السحابي (GitHub Gist Token) لمرة واحدة');
-    }
 
     let passphrase = (input.passphrase || '').trim();
     if (input.regenerateKey) {
@@ -392,6 +436,12 @@ export class ManagerSyncService {
     const embedKeyInLink = input.embedKeyInLink !== undefined ? input.embedKeyInLink : true;
     const customPortalUrl = (input.customPortalUrl || '').trim();
 
+    if (!cleanToken) {
+      this.db.setSetting(KEY_PORTAL_URL, customPortalUrl, false);
+      return this.enableRelaySync({ passphrase, embedKeyInLink, actorName: input.actorName });
+    }
+
+    this.db.setSetting(KEY_MODE, 'gist', false);
     this.db.setSetting(KEY_TOKEN, trySafeEncryptSecret(cleanToken), false);
     this.db.setSetting(KEY_PASSPHRASE, passphrase, false);
     this.db.setSetting(KEY_EMBED_KEY, embedKeyInLink ? 'true' : 'false', false);
@@ -424,15 +474,15 @@ export class ManagerSyncService {
   }
 
   public async resumeSync(actorName = 'النظام'): Promise<ManagerSyncStatus> {
-    const token = trySafeDecryptSecret(this.db.getSetting(KEY_TOKEN));
-    if (!token) {
-      throw new Error('لم يتم ربط السحابة بعد — افتح خيارات الربط السحابي لإدخال التوكن لمرة واحدة');
+    const cur = this.getStatus();
+    if (cur.mode === 'gist' && cur.hasToken) {
+      this.db.setSetting(KEY_ENABLED, 'true', false);
+      this.db.setSetting(KEY_LAST_ERROR, '', false);
+      this.db.logAudit(actorName, 'enable_manager_sync', 'settings', 'manager_sync', 'إعادة تشغيل مزامنة هاتف المدير');
+      this.db.save();
+      return this.syncNow({ silent: false, forceCreateIfMissing: true });
     }
-    this.db.setSetting(KEY_ENABLED, 'true', false);
-    this.db.setSetting(KEY_LAST_ERROR, '', false);
-    this.db.logAudit(actorName, 'enable_manager_sync', 'settings', 'manager_sync', 'إعادة تشغيل مزامنة هاتف المدير');
-    this.db.save();
-    return this.syncNow({ silent: false, forceCreateIfMissing: true });
+    return this.enableRelaySync({ actorName });
   }
 
   public async syncNow(options: {
@@ -445,18 +495,28 @@ export class ManagerSyncService {
 
     const run = (async () => {
       const enabled = this.db.getSetting(KEY_ENABLED) === 'true';
+      const curStatus = this.getStatus();
       const token = trySafeDecryptSecret(this.db.getSetting(KEY_TOKEN));
-      let gistId = (this.db.getSetting(KEY_GIST_ID) || '').trim();
+      const gistId = (this.db.getSetting(KEY_GIST_ID) || '').trim();
+      const channelId = (this.db.getSetting(KEY_CHANNEL_ID) || '').trim();
+      const writeSecret = trySafeDecryptSecret(this.db.getSetting(KEY_WRITE_SECRET));
       const passphrase = (this.db.getSetting(KEY_PASSPHRASE) || '').trim();
 
-      if (!enabled || !token || !passphrase) {
+      if (!enabled || !passphrase) {
         if (!options.silent) {
-          throw new Error('مزامنة هاتف المدير غير مفعّلة أو ينقصها رمز الربط');
+          throw new Error('مزامنة هاتف المدير متوقفة حالياً');
         }
         return this.getStatus();
       }
 
-      if (!gistId && !options.forceCreateIfMissing) {
+      if (curStatus.mode === 'gist' && (!token || (!gistId && !options.forceCreateIfMissing))) {
+        if (!options.silent) {
+          throw new Error('ينقص رمز الربط السحابي للمزامنة');
+        }
+        return this.getStatus();
+      }
+
+      if (curStatus.mode === 'relay' && (!channelId || !writeSecret) && !options.forceCreateIfMissing) {
         return this.getStatus();
       }
 
@@ -470,40 +530,84 @@ export class ManagerSyncService {
           passphrase,
           snapshot.syncedAt
         );
-        const filesPayload = {
-          description: `Nasser Farroukh POS Encrypted Snapshot (${snapshot.store.name})`,
-          files: {
-            [SYNC_FILENAME]: {
-              content: JSON.stringify(envelope),
+        const serializedEnvelope = JSON.stringify(envelope);
+
+        if (curStatus.mode === 'relay') {
+          const relayBase = APP_CONFIG.defaultSyncRelayUrl.replace(/\/+$/, '');
+          let curId = channelId;
+          let curSecret = writeSecret;
+
+          if (curId && curSecret) {
+            const putRes = await fetch(`${relayBase}/api/v1/channel/${encodeURIComponent(curId)}`, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Write-Secret': curSecret,
+              },
+              body: serializedEnvelope,
+              signal: AbortSignal.timeout(12_000),
+            });
+            if ((putRes.status === 404 || putRes.status === 401) && options.forceCreateIfMissing) {
+              curId = '';
+              curSecret = '';
+            } else if (!putRes.ok) {
+              throw new Error(`تعذر رفع التحديث (${putRes.status})`);
+            }
+          }
+
+          if (!curId || !curSecret) {
+            const createRes = await fetch(`${relayBase}/api/v1/channel`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: serializedEnvelope,
+              signal: AbortSignal.timeout(12_000),
+            });
+            if (!createRes.ok) {
+              throw new Error('تعذر إنشاء قناة المزامنة السحابية حالياً');
+            }
+            const created = (await createRes.json()) as { channelId?: string; writeSecret?: string };
+            if (!created.channelId || !created.writeSecret) {
+              throw new Error('استجابة غير مكتملة من خدمة المزامنة');
+            }
+            this.db.setSetting(KEY_CHANNEL_ID, created.channelId, false);
+            this.db.setSetting(KEY_WRITE_SECRET, trySafeEncryptSecret(created.writeSecret), false);
+          }
+        } else {
+          const filesPayload = {
+            description: `Nasser Farroukh POS Encrypted Snapshot (${snapshot.store.name})`,
+            files: {
+              [SYNC_FILENAME]: {
+                content: serializedEnvelope,
+              },
             },
-          },
-        };
+          };
 
-        let createdOrUpdatedId = gistId;
-        if (gistId) {
-          const patchRes = await gistApiRequest('PATCH', `/gists/${gistId}`, token, filesPayload);
-          if (patchRes.status === 404 && options.forceCreateIfMissing) {
-            createdOrUpdatedId = '';
-          } else if (patchRes.status === 401 || patchRes.status === 403) {
-            throw new Error('رمز الربط السحابي لا يملك صلاحية Gist أو منتهي الصلاحية');
-          } else if (patchRes.status < 200 || patchRes.status >= 300) {
-            throw new Error(`تعذر رفع بيانات المزامنة (${patchRes.status})`);
+          let createdOrUpdatedId = gistId;
+          if (gistId) {
+            const patchRes = await gistApiRequest('PATCH', `/gists/${gistId}`, token, filesPayload);
+            if (patchRes.status === 404 && options.forceCreateIfMissing) {
+              createdOrUpdatedId = '';
+            } else if (patchRes.status === 401 || patchRes.status === 403) {
+              throw new Error('رمز الربط السحابي لا يملك صلاحية Gist أو منتهي الصلاحية');
+            } else if (patchRes.status < 200 || patchRes.status >= 300) {
+              throw new Error(`تعذر رفع بيانات المزامنة (${patchRes.status})`);
+            }
           }
-        }
 
-        if (!createdOrUpdatedId) {
-          const createRes = await gistApiRequest('POST', '/gists', token, {
-            ...filesPayload,
-            public: false,
-          });
-          if (createRes.status === 401 || createRes.status === 403) {
-            throw new Error('رمز الربط السحابي لا يملك صلاحية إنشاء Gist — فعّل خيار gist في التوكن');
+          if (!createdOrUpdatedId) {
+            const createRes = await gistApiRequest('POST', '/gists', token, {
+              ...filesPayload,
+              public: false,
+            });
+            if (createRes.status === 401 || createRes.status === 403) {
+              throw new Error('رمز الربط السحابي لا يملك صلاحية إنشاء Gist — فعّل خيار gist في التوكن');
+            }
+            if (createRes.status < 200 || createRes.status >= 300 || !createRes.data.id) {
+              throw new Error('تعذر إنشاء قناة المزامنة السحابية');
+            }
+            createdOrUpdatedId = String(createRes.data.id);
+            this.db.setSetting(KEY_GIST_ID, createdOrUpdatedId, false);
           }
-          if (createRes.status < 200 || createRes.status >= 300 || !createRes.data.id) {
-            throw new Error('تعذر إنشاء قناة المزامنة السحابية');
-          }
-          createdOrUpdatedId = String(createRes.data.id);
-          this.db.setSetting(KEY_GIST_ID, createdOrUpdatedId, false);
         }
 
         this.db.setSetting(KEY_DIRTY, '0', false);
@@ -543,7 +647,12 @@ export class ManagerSyncService {
 
   public async syncIfDirty(): Promise<void> {
     const status = this.getStatus();
-    if (!status.enabled || !status.hasToken || !status.gistId) return;
+    if (!status.enabled) return;
+    const isReady =
+      status.mode === 'relay'
+        ? Boolean(status.channelId)
+        : Boolean(status.hasToken && status.gistId);
+    if (!isReady) return;
     const todayStr = toLocalDateString(new Date());
     const lastDayStr = status.lastSyncedAt ? toLocalDateString(status.lastSyncedAt) : '';
     if (status.dirty || lastDayStr !== todayStr) {

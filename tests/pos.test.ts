@@ -393,8 +393,13 @@ async function runTests(): Promise<void> {
     const snapshot = buildManagerSnapshot(db, '1.1.0');
     assert.equal(APP_CONFIG.githubOwner, 'samer20032020-dev');
     assert.ok(
-      buildPortalUrl(db, 'abc123', 'pass99', true, '').startsWith(
-        'https://samer20032020-dev.github.io/nasser-farroukh-pos/#'
+      buildPortalUrl(db, 'abc123', 'pass99', true, '', 'relay').startsWith(
+        'https://samer20032020-dev.github.io/nasser-farroukh-pos/#c=abc123'
+      )
+    );
+    assert.ok(
+      buildPortalUrl(db, 'abc123', 'pass99', true, '', 'gist').startsWith(
+        'https://samer20032020-dev.github.io/nasser-farroukh-pos/#g=abc123'
       )
     );
     assert.equal(snapshot.parts.length, 1);

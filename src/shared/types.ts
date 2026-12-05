@@ -345,7 +345,9 @@ export interface UpdateProgressEvent {
 
 export interface ManagerSyncStatus {
   enabled: boolean;
+  mode: 'relay' | 'gist';
   hasToken: boolean;
+  channelId: string;
   gistId: string;
   passphrase: string;
   embedKeyInLink: boolean;

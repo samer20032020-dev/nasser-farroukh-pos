@@ -14,6 +14,7 @@ export const APP_CONFIG = {
   tpkgAssetName: 'nasserfarroukh-update.tpkg',
   installerAssetName: 'NasserFarroukhPOS-Setup.exe',
   executableName: 'NasserFarroukhPOS.exe',
+  defaultSyncRelayUrl: 'https://nasser-pos-sync.nasserfarroukh.workers.dev',
   lowStockThreshold: 2,
 } as const;
 

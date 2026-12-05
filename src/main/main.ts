@@ -506,6 +506,7 @@ function registerIpcHandlers(): void {
 
   // Manager Cloud Sync (Offline-first with auto-push when internet is online)
   ipcMain.handle('sync:status', () => managerSyncService.getStatus());
+  ipcMain.handle('sync:enable-zero', (_e, input) => managerSyncService.enableRelaySync(input));
   ipcMain.handle('sync:setup', (_e, input) => managerSyncService.setupAndBind(input));
   ipcMain.handle('sync:trigger-now', (_e, silent = false) => managerSyncService.syncNow({ silent }));
   ipcMain.handle('sync:resume', (_e, actorName?: string) => managerSyncService.resumeSync(actorName));
