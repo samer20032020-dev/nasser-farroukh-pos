@@ -32,6 +32,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useToastStore } from '../store/useToastStore';
 import { useEscapeStack } from '../hooks/useEscapeStack';
 import { buildThermalInvoiceHtml } from '../utils/printTemplates';
+import { DecimalInput } from '../components/DecimalInput';
 
 interface CartItem {
   key: string;
@@ -460,12 +461,12 @@ export const PosScreen: React.FC = () => {
                 onChange={(e) => setCustomServiceName(e.target.value)}
                 className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
               />
-              <input
-                type="number"
-                step="any"
+              <DecimalInput
+                allowEmpty
+                minValue={0}
                 placeholder="السعر"
                 value={customServicePrice}
-                onChange={(e) => setCustomServicePrice(e.target.value)}
+                onChangeText={setCustomServicePrice}
                 className="w-28 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono-num"
               />
               <button
@@ -688,13 +689,12 @@ export const PosScreen: React.FC = () => {
                     >
                       <Minus className="w-3 h-3" />
                     </button>
-                    <input
-                      type="number"
-                      min={1}
-                      step="any"
+                    <DecimalInput
+                      minValue={0.01}
+                      maxValue={item.maxStock ?? undefined}
+                      defaultEmptyValue={1}
                       value={item.quantity}
-                      onChange={(e) => {
-                        const val = Math.max(0.01, Number(e.target.value) || 1);
+                      onChangeValue={(val) => {
                         if (item.maxStock !== null && val > item.maxStock) {
                           showToast(`المتوفر: ${item.maxStock}`, 'warning');
                           return;
@@ -726,12 +726,10 @@ export const PosScreen: React.FC = () => {
                   </div>
 
                   <div className="col-span-3">
-                    <input
-                      type="number"
-                      step="any"
+                    <DecimalInput
+                      minValue={0}
                       value={item.unitPrice}
-                      onChange={(e) => {
-                        const val = Math.max(0, Number(e.target.value) || 0);
+                      onChangeValue={(val) => {
                         setCart((prev) =>
                           prev.map((c) => (c.key === item.key ? { ...c, unitPrice: val } : c))
                         );
@@ -742,12 +740,10 @@ export const PosScreen: React.FC = () => {
                   </div>
 
                   <div className="col-span-2">
-                    <input
-                      type="number"
-                      step="any"
+                    <DecimalInput
+                      minValue={0}
                       value={item.discountAmount}
-                      onChange={(e) => {
-                        const val = Math.max(0, Number(e.target.value) || 0);
+                      onChangeValue={(val) => {
                         setCart((prev) =>
                           prev.map((c) => (c.key === item.key ? { ...c, discountAmount: val } : c))
                         );
@@ -795,11 +791,10 @@ export const PosScreen: React.FC = () => {
             </div>
             <div>
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">خصم على الفاتورة</label>
-              <input
-                type="number"
-                step="any"
+              <DecimalInput
+                minValue={0}
                 value={invoiceDiscount}
-                onChange={(e) => setInvoiceDiscount(Math.max(0, Number(e.target.value) || 0))}
+                onChangeValue={(val) => setInvoiceDiscount(val)}
                 className="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-num text-xs"
               />
             </div>
@@ -870,41 +865,37 @@ export const PosScreen: React.FC = () => {
             <div className="grid grid-cols-4 gap-1.5 text-[11px]">
               <div>
                 <span className="text-slate-500 block">نقدي</span>
-                <input
-                  type="number"
-                  step="any"
+                <DecimalInput
+                  minValue={0}
                   value={cashPaid}
-                  onChange={(e) => setCashPaid(e.target.value)}
+                  onChangeText={setCashPaid}
                   className="w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-num"
                 />
               </div>
               <div>
                 <span className="text-slate-500 block">بطاقة</span>
-                <input
-                  type="number"
-                  step="any"
+                <DecimalInput
+                  minValue={0}
                   value={cardPaid}
-                  onChange={(e) => setCardPaid(e.target.value)}
+                  onChangeText={setCardPaid}
                   className="w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-num"
                 />
               </div>
               <div>
                 <span className="text-slate-500 block">CliQ</span>
-                <input
-                  type="number"
-                  step="any"
+                <DecimalInput
+                  minValue={0}
                   value={cliqPaid}
-                  onChange={(e) => setCliqPaid(e.target.value)}
+                  onChangeText={setCliqPaid}
                   className="w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-num"
                 />
               </div>
               <div>
                 <span className="text-slate-500 block">ذمم</span>
-                <input
-                  type="number"
-                  step="any"
+                <DecimalInput
+                  minValue={0}
                   value={creditAmount}
-                  onChange={(e) => setCreditAmount(e.target.value)}
+                  onChangeText={setCreditAmount}
                   className="w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono-num"
                 />
               </div>

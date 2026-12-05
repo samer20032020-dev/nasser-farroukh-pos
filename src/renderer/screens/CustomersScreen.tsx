@@ -30,6 +30,7 @@ import { useAppStore } from '../store/useAppStore';
 import { useToastStore } from '../store/useToastStore';
 import { useEscapeStack } from '../hooks/useEscapeStack';
 import { buildDebtReceiptHtml } from '../utils/printTemplates';
+import { DecimalInput } from '../components/DecimalInput';
 
 const EMPTY_CUSTOMER = {
   id: undefined as number | undefined,
@@ -484,11 +485,10 @@ export const CustomersScreen: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold mb-1">سقف الذمة</label>
-                  <input
-                    type="number"
-                    step="any"
+                  <DecimalInput
+                    minValue={0}
                     value={form.credit_limit}
-                    onChange={(e) => setForm({ ...form, credit_limit: Number(e.target.value) || 0 })}
+                    onChangeValue={(val) => setForm({ ...form, credit_limit: val })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                   />
                 </div>
@@ -542,13 +542,13 @@ export const CustomersScreen: React.FC = () => {
             <form onSubmit={handlePayDebt} className="space-y-3 text-xs">
               <div>
                 <label className="block font-bold mb-1">المبلغ المقبوض</label>
-                <input
-                  type="number"
-                  step="any"
+                <DecimalInput
+                  allowEmpty
                   required
                   autoFocus
+                  minValue={0.01}
                   value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
+                  onChangeText={setPayAmount}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num text-base font-bold"
                 />
               </div>

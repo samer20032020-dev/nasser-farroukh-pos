@@ -20,6 +20,7 @@ import { useConfirmStore } from '../store/useConfirmStore';
 import { useToastStore } from '../store/useToastStore';
 import { useEscapeStack } from '../hooks/useEscapeStack';
 import { buildBarcodeLabelHtml } from '../utils/printTemplates';
+import { DecimalInput } from '../components/DecimalInput';
 
 const EMPTY_FORM = {
   id: undefined as number | undefined,
@@ -531,32 +532,29 @@ export const InventoryScreen: React.FC = () => {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div>
                   <label className="block font-bold mb-1">سعر التكلفة</label>
-                  <input
-                    type="number"
-                    step="any"
+                  <DecimalInput
                     value={form.cost_price}
-                    onChange={(e) => setForm({ ...form, cost_price: Number(e.target.value) || 0 })}
+                    minValue={0}
+                    onChangeValue={(val) => setForm({ ...form, cost_price: val })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                   />
                 </div>
                 <div>
                   <label className="block font-bold mb-1">سعر البيع (مفرق) *</label>
-                  <input
-                    type="number"
-                    step="any"
+                  <DecimalInput
                     required
+                    minValue={0}
                     value={form.retail_price}
-                    onChange={(e) => setForm({ ...form, retail_price: Number(e.target.value) || 0 })}
+                    onChangeValue={(val) => setForm({ ...form, retail_price: val })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                   />
                 </div>
                 <div>
                   <label className="block font-bold mb-1">سعر الجملة (للورش)</label>
-                  <input
-                    type="number"
-                    step="any"
+                  <DecimalInput
+                    minValue={0}
                     value={form.wholesale_price}
-                    onChange={(e) => setForm({ ...form, wholesale_price: Number(e.target.value) || 0 })}
+                    onChangeValue={(val) => setForm({ ...form, wholesale_price: val })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                   />
                 </div>
@@ -591,21 +589,20 @@ export const InventoryScreen: React.FC = () => {
                   <>
                     <div>
                       <label className="block font-bold mb-1">الكمية الحالية</label>
-                      <input
-                        type="number"
-                        step="any"
+                      <DecimalInput
+                        minValue={0}
                         value={form.quantity}
-                        onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) || 0 })}
+                        onChangeValue={(val) => setForm({ ...form, quantity: val })}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                       />
                     </div>
                     <div>
                       <label className="block font-bold mb-1">حد تنبيه النواقص</label>
-                      <input
-                        type="number"
-                        step="any"
+                      <DecimalInput
+                        minValue={0}
+                        defaultEmptyValue={2}
                         value={form.min_stock}
-                        onChange={(e) => setForm({ ...form, min_stock: Number(e.target.value) || 2 })}
+                        onChangeValue={(val) => setForm({ ...form, min_stock: val })}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                       />
                     </div>
@@ -659,12 +656,13 @@ export const InventoryScreen: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs font-bold mb-1">عدد الملصقات</label>
-              <input
-                type="number"
-                min={1}
-                max={100}
+              <DecimalInput
+                integerOnly
+                minValue={1}
+                maxValue={100}
+                defaultEmptyValue={1}
                 value={printCopies}
-                onChange={(e) => setPrintCopies(Math.max(1, Number(e.target.value) || 1))}
+                onChangeValue={(val) => setPrintCopies(val)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
               />
             </div>

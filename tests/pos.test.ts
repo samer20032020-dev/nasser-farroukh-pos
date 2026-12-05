@@ -25,6 +25,7 @@ import {
   parseUtcDate,
   toLocalDateString,
 } from '../src/shared/dateUtils';
+import { normalizeDecimalText } from '../src/shared/formatters';
 import { formatUserError, isPrintCanceledMessage } from '../src/shared/errorFormat';
 import { decryptSyncPayload, encryptSyncPayload } from '../src/shared/syncCrypto';
 import { buildManagerSnapshot, buildPortalUrl } from '../src/main/services/managerSyncService';
@@ -646,6 +647,18 @@ async function runTests(): Promise<void> {
     assert.equal(inventoryService.listParts(db).find((p) => p.id === partA.id)!.quantity, 10);
     assert.equal(inventoryService.listParts(db).find((p) => p.id === partB.id)!.quantity, 10);
     console.log('✓ Partial invoice item return & accounting tests passed');
+
+    // 14. Decimal & Arabic numeral normalization tests
+    assert.equal(normalizeDecimalText('1.25'), '1.25');
+    assert.equal(normalizeDecimalText('1.'), '1.');
+    assert.equal(normalizeDecimalText('١٫٢٥'), '1.25');
+    assert.equal(normalizeDecimalText('١،٢٥'), '1.25');
+    assert.equal(normalizeDecimalText('0,50'), '0.50');
+    assert.equal(normalizeDecimalText('05'), '5');
+    assert.equal(normalizeDecimalText('0.'), '0.');
+    assert.equal(normalizeDecimalText('1.2.3'), '1.23');
+    assert.equal(normalizeDecimalText('١٢.٥', true), '125');
+    console.log('✓ Decimal & Arabic numeral normalization tests passed');
   } finally {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });

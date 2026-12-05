@@ -9,6 +9,7 @@ import { useConfirmStore } from '../store/useConfirmStore';
 import { useToastStore } from '../store/useToastStore';
 import { useEscapeStack } from '../hooks/useEscapeStack';
 import { buildThermalInvoiceHtml } from '../utils/printTemplates';
+import { DecimalInput } from './DecimalInput';
 
 interface InvoiceDetailsModalProps {
   invoiceId: number | null;
@@ -263,13 +264,12 @@ export const InvoiceDetailsModal: React.FC<InvoiceDetailsModalProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="any"
-                      max={Number((partialTarget.quantity - partialTarget.returned_quantity).toFixed(4))}
+                    <DecimalInput
+                      minValue={0.01}
+                      maxValue={Number((partialTarget.quantity - partialTarget.returned_quantity).toFixed(4))}
+                      defaultEmptyValue={1}
                       value={partialQty}
-                      onChange={(e) => setPartialQty(e.target.value)}
+                      onChangeText={setPartialQty}
                       className="w-24 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 font-mono-num font-bold text-center"
                     />
                     <button

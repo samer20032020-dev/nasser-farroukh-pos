@@ -7,6 +7,7 @@ import { Supplier, SupplierInvoice } from '../../shared/types';
 import { useAppStore } from '../store/useAppStore';
 import { useToastStore } from '../store/useToastStore';
 import { useEscapeStack } from '../hooks/useEscapeStack';
+import { DecimalInput } from '../components/DecimalInput';
 
 export const SuppliersScreen: React.FC = () => {
   const { settings, currentUser } = useAppStore();
@@ -354,12 +355,12 @@ export const SuppliersScreen: React.FC = () => {
                 </div>
                 <div>
                   <label className="block font-bold mb-1">المبلغ الإجمالي *</label>
-                  <input
-                    type="number"
-                    step="any"
+                  <DecimalInput
+                    allowEmpty
                     required
+                    minValue={0}
                     value={txTotal}
-                    onChange={(e) => setTxTotal(e.target.value)}
+                    onChangeText={setTxTotal}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                   />
                 </div>
@@ -367,11 +368,11 @@ export const SuppliersScreen: React.FC = () => {
               {txType === 'purchase' && (
                 <div>
                   <label className="block font-bold mb-1">المبلغ المدفوع نقداً/بنكياً الآن</label>
-                  <input
-                    type="number"
-                    step="any"
+                  <DecimalInput
+                    allowEmpty
+                    minValue={0}
                     value={txPaid}
-                    onChange={(e) => setTxPaid(e.target.value)}
+                    onChangeText={setTxPaid}
                     placeholder="0 للشراء الآجل بالكامل"
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                   />

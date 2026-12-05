@@ -1,6 +1,6 @@
 {
   "name": "nasser-farroukh-pos",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "نظام ناصر فروخ لإدارة مبيعات ومخزون قطع غيار السيارات",
   "author": "Nasser Farroukh Auto Parts",
   "main": "dist-electron/main/bootstrap.js",

@@ -18,6 +18,7 @@ import { useConfirmStore } from '../store/useConfirmStore';
 import { useToastStore } from '../store/useToastStore';
 import { useEscapeStack } from '../hooks/useEscapeStack';
 import { InvoiceDetailsModal } from '../components/InvoiceDetailsModal';
+import { DecimalInput } from '../components/DecimalInput';
 
 interface SettlementSummary {
   openingBalance: number;
@@ -276,11 +277,10 @@ export const ReportsScreen: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <input
-                type="number"
-                step="any"
+              <DecimalInput
+                minValue={0}
                 value={openingInput}
-                onChange={(e) => setOpeningInput(e.target.value)}
+                onChangeText={setOpeningInput}
                 onBlur={() => void handleOpeningBlurOrSave()}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono-num text-sm font-extrabold"
               />
@@ -305,13 +305,12 @@ export const ReportsScreen: React.FC = () => {
                   </button>
                 )}
               </div>
-              <input
-                type="number"
-                step="any"
+              <DecimalInput
+                minValue={0}
                 value={receiptsInput}
-                onChange={(e) => {
+                onChangeText={(val) => {
                   setReceiptsManuallyEdited(true);
-                  setReceiptsInput(e.target.value);
+                  setReceiptsInput(val);
                 }}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono-num text-sm font-extrabold text-emerald-600"
               />
@@ -338,12 +337,12 @@ export const ReportsScreen: React.FC = () => {
               <label className="block font-bold text-slate-700 dark:text-slate-200">
                 الكاش الفعلي بعد العد بالدرج
               </label>
-              <input
-                type="number"
-                step="any"
+              <DecimalInput
+                allowEmpty
+                minValue={0}
                 placeholder="أدخل المبلغ المعدود..."
                 value={actualCashInput}
-                onChange={(e) => setActualCashInput(e.target.value)}
+                onChangeText={setActualCashInput}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono-num text-sm font-bold"
               />
               {variance !== null && (

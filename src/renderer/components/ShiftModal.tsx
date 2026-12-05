@@ -7,6 +7,7 @@ import { Shift } from '../../shared/types';
 import { useAppStore } from '../store/useAppStore';
 import { useToastStore } from '../store/useToastStore';
 import { useEscapeStack } from '../hooks/useEscapeStack';
+import { DecimalInput } from './DecimalInput';
 
 interface ShiftModalProps {
   isOpen: boolean;
@@ -109,12 +110,11 @@ export const ShiftModal: React.FC<ShiftModalProps> = ({ isOpen, onClose }) => {
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
               {activeShift ? 'الكاش الفعلي المعدود بالدرج' : 'المبلغ الافتتاحي عند بدء الوردية'}
             </label>
-            <input
-              type="number"
-              step="any"
+            <DecimalInput
+              minValue={0}
               autoFocus
               value={cashInput}
-              onChange={(e) => setCashInput(e.target.value)}
+              onChangeText={setCashInput}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono-num text-base font-bold"
             />
           </div>

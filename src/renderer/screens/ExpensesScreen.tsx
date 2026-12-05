@@ -8,6 +8,7 @@ import { DamagedItem, Expense, Part, Supplier } from '../../shared/types';
 import { useAppStore } from '../store/useAppStore';
 import { useConfirmStore } from '../store/useConfirmStore';
 import { useToastStore } from '../store/useToastStore';
+import { DecimalInput } from '../components/DecimalInput';
 
 export const ExpensesScreen: React.FC = () => {
   const { settings, currentUser, refreshLowStock } = useAppStore();
@@ -178,12 +179,12 @@ export const ExpensesScreen: React.FC = () => {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block font-bold mb-1">المبلغ *</label>
-                <input
-                  type="number"
-                  step="any"
+                <DecimalInput
+                  allowEmpty
                   required
+                  minValue={0.01}
                   value={expAmount}
-                  onChange={(e) => setExpAmount(e.target.value)}
+                  onChangeText={setExpAmount}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                 />
               </div>
@@ -292,13 +293,13 @@ export const ExpensesScreen: React.FC = () => {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block font-bold mb-1">الكمية *</label>
-                <input
-                  type="number"
-                  step="any"
-                  min={1}
+                <DecimalInput
+                  allowEmpty
                   required
+                  minValue={0.01}
+                  defaultEmptyValue={1}
                   value={dmgQty}
-                  onChange={(e) => setDmgQty(e.target.value)}
+                  onChangeText={setDmgQty}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
                 />
               </div>
