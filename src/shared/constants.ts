@@ -9,7 +9,7 @@ export const APP_CONFIG = {
   receiptPrefix: 'RCP',
   defaultCurrency: 'د.أ',
   defaultDecimals: 3,
-  githubOwner: 'nasser-farroukh',
+  githubOwner: 'samer20032020-dev',
   githubRepo: 'nasser-farroukh-pos',
   tpkgAssetName: 'nasserfarroukh-update.tpkg',
   installerAssetName: 'NasserFarroukhPOS-Setup.exe',

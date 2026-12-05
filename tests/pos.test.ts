@@ -27,7 +27,8 @@ import {
 } from '../src/shared/dateUtils';
 import { formatUserError, isPrintCanceledMessage } from '../src/shared/errorFormat';
 import { decryptSyncPayload, encryptSyncPayload } from '../src/shared/syncCrypto';
-import { buildManagerSnapshot } from '../src/main/services/managerSyncService';
+import { buildManagerSnapshot, buildPortalUrl } from '../src/main/services/managerSyncService';
+import { APP_CONFIG } from '../src/shared/constants';
 import { LocalPortalService, exportStandaloneManagerHtml } from '../src/main/services/localPortalService';
 
 async function runTests(): Promise<void> {
@@ -390,6 +391,12 @@ async function runTests(): Promise<void> {
     assert.equal(db.getSetting('managerSyncDirty'), '1', 'Local sale must mark managerSyncDirty = 1');
 
     const snapshot = buildManagerSnapshot(db, '1.1.0');
+    assert.equal(APP_CONFIG.githubOwner, 'samer20032020-dev');
+    assert.ok(
+      buildPortalUrl(db, 'abc123', 'pass99', true, '').startsWith(
+        'https://samer20032020-dev.github.io/nasser-farroukh-pos/#'
+      )
+    );
     assert.equal(snapshot.parts.length, 1);
     assert.equal(snapshot.parts[0].quantity, 6);
     assert.equal(snapshot.invoices.length, 1);
