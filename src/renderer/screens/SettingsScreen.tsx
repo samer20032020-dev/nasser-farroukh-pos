@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  Cloud,
+  Check,
   CloudDownload,
   Copy,
   Database,
   Download,
   HardDriveUpload,
-  KeyRound,
   MessageCircle,
   Pencil,
   Plus,
@@ -74,12 +73,9 @@ export const SettingsScreen: React.FC = () => {
 
   // Manager Phone Sync state
   const [syncStatus, setSyncStatus] = useState<ManagerSyncStatus | null>(null);
-  const [showAdvancedCloud, setShowAdvancedCloud] = useState(false);
-  const [syncTokenInput, setSyncTokenInput] = useState('');
-  const [syncPassInput, setSyncPassInput] = useState('');
-  const [syncEmbedKey, setSyncEmbedKey] = useState(true);
   const [syncQrDataUrl, setSyncQrDataUrl] = useState('');
   const [syncBusy, setSyncBusy] = useState(false);
+  const [copiedSyncLink, setCopiedSyncLink] = useState(false);
 
   useEffect(() => {
     setForm(settings);
@@ -97,10 +93,6 @@ export const SettingsScreen: React.FC = () => {
     setBackups(bList);
     setAuditLogs(aList);
     setSyncStatus(mSync);
-    if (mSync) {
-      setSyncPassInput((prev) => prev || mSync.passphrase || '');
-      setSyncEmbedKey(mSync.embedKeyInLink);
-    }
   }, []);
 
   useEffect(() => {
@@ -575,237 +567,170 @@ export const SettingsScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Manager Remote Phone Tracking (Single Clean Section — Outside Store Network) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Smartphone className="w-5 h-5" />
+      {/* Manager Remote Phone Tracking — Minimal & Soft Card */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 md:p-6 shadow-sm">
+        {!syncStatus?.enabled ? (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Smartphone className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-bold text-sm text-slate-900 dark:text-white">
+                  متابعة المحل من الهاتف
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  شاهد مبيعات اليوم والأرباح والمخزون من جوالك في أي وقت وبضغطة واحدة
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                تطبيق متابعة المدير على الهاتف (من خارج المحل)
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                يعمل البرنامج أوفلاين بالكامل، وبمجرد توفر الإنترنت تُرسل حركات اليوم والمخزون تلقائياً لهاتف المدير.
+
+            <button
+              type="button"
+              disabled={syncBusy}
+              onClick={async () => {
+                setSyncBusy(true);
+                try {
+                  const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:enable-zero', {
+                    actorName: currentUser?.name,
+                  });
+                  setSyncStatus(updated);
+                  showToast('تم ربط هاتف المدير بنجاح — امسح الرمز الآن', 'success');
+                } catch (err) {
+                  showToast(err instanceof Error ? err.message : 'تعذر الربط — تأكد من اتصال الإنترنت', 'error');
+                } finally {
+                  setSyncBusy(false);
+                }
+              }}
+              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold flex items-center gap-2 shadow-sm transition disabled:opacity-50"
+            >
+              <QrCode className="w-4 h-4" />
+              {syncBusy ? 'جاري التجهيز...' : 'ربط الهاتف الآن'}
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-5">
+            <div className="flex-1 min-w-[260px] space-y-3.5">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Smartphone className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-bold text-sm text-slate-900 dark:text-white">
+                      متابعة المحل من الهاتف
+                    </h2>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                        syncStatus.syncing
+                          ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300'
+                          : syncStatus.dirty
+                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          syncStatus.syncing
+                            ? 'bg-blue-500 animate-pulse'
+                            : syncStatus.dirty
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
+                        }`}
+                      />
+                      {syncStatus.syncing
+                        ? 'جاري التحديث'
+                        : syncStatus.dirty
+                          ? 'بانتظار الإنترنت'
+                          : 'متصل ومحدّث'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    آخر تحديث:{' '}
+                    <span className="font-mono-num text-slate-500 dark:text-slate-300">
+                      {syncStatus.lastSyncedAt ? formatFullDateTime(syncStatus.lastSyncedAt) : 'الآن'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                امسح الرمز بكاميرا الهاتف أو أرسل الرابط لمتابعة المحل من أي مكان بدون كلمة سر.
               </p>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            {syncStatus?.enabled ? (
-              <span
-                className={`px-3 py-1 rounded-full font-bold text-[11px] flex items-center gap-1.5 ${
-                  syncStatus.syncing
-                    ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                    : syncStatus.dirty
-                      ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                      : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                }`}
-              >
-                <Cloud className="w-3.5 h-3.5" />
-                {syncStatus.syncing
-                  ? 'جاري المزامنة...'
-                  : syncStatus.dirty
-                    ? 'بانتظار الإنترنت (سيتم الإرسال تلقائياً)'
-                    : 'مفعّل ومحدّث'}
-              </span>
-            ) : (
-              <span className="px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold text-[11px]">
-                متوقف
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-3 flex-1 min-w-[260px]">
-            <div className="flex flex-wrap items-center gap-2">
-              {syncStatus?.enabled ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={syncBusy || syncStatus.syncing}
-                    onClick={async () => {
-                      setSyncBusy(true);
-                      try {
-                        const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:trigger-now', false);
-                        setSyncStatus(updated);
-                        showToast('تمت مزامنة أحدث بيانات اليوم والمخزون لهاتف المدير', 'success');
-                      } catch (err) {
-                        showToast(err instanceof Error ? err.message : 'تعذرت المزامنة حالياً', 'warning');
-                      } finally {
-                        setSyncBusy(false);
-                      }
-                    }}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.syncing ? 'animate-spin' : ''}`} />
-                    مزامنة الآن
-                  </button>
-                  <button
-                    type="button"
-                    disabled={syncBusy}
-                    onClick={async () => {
-                      const msg = encodeURIComponent(
-                        `رابط متابعة ${settings.storeName} من الهاتف:\n${syncStatus.portalUrl}\n(افتح الرابط ثم اختر "إضافة إلى الشاشة الرئيسية" لتثبيته كتطبيق)`
-                      );
-                      await getPosApi().invoke('app:open-external', `https://wa.me/?text=${msg}`);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold flex items-center gap-1.5"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    إرسال الرابط واتساب
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(syncStatus.portalUrl);
-                      showToast('تم نسخ رابط المدير', 'success');
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold flex items-center gap-1.5"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    نسخ الرابط
-                  </button>
-                  <button
-                    type="button"
-                    disabled={syncBusy}
-                    onClick={async () => {
-                      const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:disable', currentUser?.name);
-                      setSyncStatus(updated);
-                      showToast('تم إيقاف المزامنة', 'info');
-                    }}
-                    className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-300"
-                  >
-                    إيقاف
-                  </button>
-                </>
-              ) : (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={syncBusy}
                   onClick={async () => {
+                    const msg = encodeURIComponent(
+                      `رابط متابعة ${settings.storeName} من الهاتف:\n${syncStatus.portalUrl}\n(افتح الرابط ثم اختر "إضافة إلى الشاشة الرئيسية" لتثبيته كتطبيق)`
+                    );
+                    await getPosApi().invoke('app:open-external', `https://wa.me/?text=${msg}`);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  إرسال واتساب
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(syncStatus.portalUrl);
+                    setCopiedSyncLink(true);
+                    setTimeout(() => setCopiedSyncLink(false), 2000);
+                    showToast('تم نسخ رابط المتابعة', 'success');
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100/90 hover:bg-slate-200/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition"
+                >
+                  {copiedSyncLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedSyncLink ? 'تم النسخ' : 'نسخ الرابط'}
+                </button>
+                <button
+                  type="button"
+                  disabled={syncBusy || syncStatus.syncing}
+                  onClick={async () => {
                     setSyncBusy(true);
                     try {
-                      const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:enable-zero', {
-                        actorName: currentUser?.name,
-                      });
+                      const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:trigger-now', false);
                       setSyncStatus(updated);
-                      setShowAdvancedCloud(false);
-                      showToast('تم تفعيل وربط هاتف المدير بنجاح — امسح الباركود الآن!', 'success');
+                      showToast('تم تحديث بيانات الهاتف', 'success');
                     } catch (err) {
-                      showToast(err instanceof Error ? err.message : 'تعذر ربط هاتف المدير — تأكد من اتصال الإنترنت', 'error');
+                      showToast(err instanceof Error ? err.message : 'تعذر التحديث حالياً', 'warning');
                     } finally {
                       setSyncBusy(false);
                     }
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-3 py-2 rounded-xl bg-slate-100/90 hover:bg-slate-200/70 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-medium flex items-center gap-1.5 transition disabled:opacity-50"
                 >
-                  <QrCode className="w-4 h-4" />
-                  {syncBusy ? 'جاري التجهيز...' : 'ربط هاتف المدير بضغطة واحدة'}
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.syncing ? 'animate-spin' : ''}`} />
+                  تحديث
                 </button>
-              )}
-            </div>
-
-            <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>
-                آخر مزامنة:{' '}
-                <strong className="font-mono-num text-slate-700 dark:text-slate-200">
-                  {syncStatus?.lastSyncedAt ? formatFullDateTime(syncStatus.lastSyncedAt) : 'لم تتم بعد'}
-                </strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowAdvancedCloud((v) => !v)}
-                className="font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline"
-              >
-                {showAdvancedCloud ? 'إخفاء إعدادات الربط' : 'إعدادات الربط'}
-              </button>
-            </div>
-          </div>
-
-          {syncStatus?.enabled && syncQrDataUrl && (
-            <div className="flex flex-col items-center gap-1.5 shrink-0">
-              <img
-                src={syncQrDataUrl}
-                alt="QR بوابة المدير"
-                className="w-28 h-28 rounded-xl bg-white p-1.5 border border-slate-200"
-              />
-              <span className="text-[10px] text-slate-400">امسح بالكاميرا لفتح الهاتف</span>
-            </div>
-          )}
-        </div>
-
-        {showAdvancedCloud && (
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-bold mb-1 text-slate-600 dark:text-slate-300">
-                  رمز الربط (GitHub Gist Token)
-                </label>
-                <input
-                  type="password"
-                  value={syncTokenInput}
-                  onChange={(e) => setSyncTokenInput(e.target.value)}
-                  placeholder={syncStatus?.hasToken ? 'محفوظ مسبقاً (اتركه فارغاً للإبقاء عليه)' : 'ghp_...'}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
-                />
-              </div>
-              <div>
-                <label className="block font-bold mb-1 text-slate-600 dark:text-slate-300">
-                  كلمة سر التشفير (اختياري)
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={syncPassInput}
-                    onChange={(e) => setSyncPassInput(e.target.value)}
-                    placeholder="يُولّد تلقائياً"
-                    className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono-num"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-700 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={syncEmbedKey}
-                  onChange={(e) => setSyncEmbedKey(e.target.checked)}
-                />
-                فتح مباشر بدون مطالبة بكلمة سر على الهاتف
-              </label>
-              <button
-                type="button"
-                disabled={syncBusy}
-                onClick={async () => {
-                  setSyncBusy(true);
-                  try {
-                    const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:setup', {
-                      token: syncTokenInput || undefined,
-                      passphrase: syncPassInput || undefined,
-                      embedKeyInLink: syncEmbedKey,
-                      actorName: currentUser?.name,
-                    });
+                <button
+                  type="button"
+                  disabled={syncBusy}
+                  onClick={async () => {
+                    const updated = await getPosApi().invoke<ManagerSyncStatus>('sync:disable', currentUser?.name);
                     setSyncStatus(updated);
-                    setSyncTokenInput('');
-                    setSyncPassInput(updated.passphrase);
-                    setShowAdvancedCloud(false);
-                    showToast('تم حفظ وتفعيل المزامنة بنجاح', 'success');
-                  } catch (err) {
-                    showToast(err instanceof Error ? err.message : 'تعذر تفعيل المزامنة', 'error');
-                  } finally {
-                    setSyncBusy(false);
-                  }
-                }}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold flex items-center gap-1.5"
-              >
-                <Save className="w-3.5 h-3.5" />
-                حفظ وتفعيل
-              </button>
+                    showToast('تم إيقاف ربط الهاتف', 'info');
+                  }}
+                  className="px-2.5 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50/80 dark:hover:bg-rose-950/40 transition"
+                >
+                  إيقاف
+                </button>
+              </div>
             </div>
+
+            {syncQrDataUrl && (
+              <div className="bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 rounded-2xl p-3 flex flex-col items-center gap-1.5 shrink-0">
+                <img
+                  src={syncQrDataUrl}
+                  alt="QR بوابة المدير"
+                  className="w-28 h-28 rounded-xl bg-white p-1.5 shadow-sm"
+                />
+                <span className="text-[11px] text-slate-500 font-medium">امسح بالكاميرا</span>
+              </div>
+            )}
           </div>
         )}
       </div>
